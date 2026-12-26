@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { LogOut, Menu, Stethoscope, X } from "lucide-react";
 import Container from "./Container";
 import { authClient } from "@/lib/auth-client";
+import { getRoleHomePath } from "@/lib/roles";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -44,7 +45,11 @@ function getInitials(user) {
 
 function UserChip({ user }) {
   return (
-    <div className="flex min-w-0 items-center gap-2.5">
+    <Link
+      href={getRoleHomePath(user.role) || "/"}
+      aria-label="Open your dashboard"
+      className="flex min-w-0 items-center gap-2.5 rounded-full transition-opacity hover:opacity-80"
+    >
       <span
         aria-hidden="true"
         className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
@@ -59,7 +64,7 @@ function UserChip({ user }) {
           {user.role || "patient"}
         </Badge>
       </span>
-    </div>
+    </Link>
   );
 }
 
