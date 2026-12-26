@@ -2,10 +2,13 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Menu, Stethoscope, X } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { LogOut, Menu, Stethoscope, X } from "lucide-react";
 import Container from "./Container";
-import { buttonVariants } from "@/components/ui/button";
+import { authClient } from "@/lib/auth-client";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const NAV_LINKS = [
@@ -29,14 +32,63 @@ function Logo() {
   );
 }
 
+function getInitials(user) {
+  const source = user?.name || user?.email || "?";
+  return source
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("") || "?";
+}
+
+function UserChip({ user }) {
+  return (
+    <div className="flex min-w-0 items-center gap-2.5">
+      <span
+        aria-hidden="true"
+        className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
+      >
+        {getInitials(user)}
+      </span>
+      <span className="hidden min-w-0 lg:block">
+        <span className="block max-w-36 truncate text-sm leading-tight font-medium">
+          {user.name || user.email}
+        </span>
+        <Badge variant="secondary" className="mt-0.5 capitalize">
+          {user.role || "patient"}
+        </Badge>
+      </span>
+    </div>
+  );
+}
+
 export default function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const { data: session, isPending } = authClient.useSession();
+  const user = session?.user;
 
   const isActive = (link) => {
     if (link.match === "exact") return pathname === link.href;
     if (link.match === "prefix") return pathname.startsWith(link.href);
     return false;
+  };
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    const { error } = await authClient.signOut();
+    setSigningOut(false);
+    setOpen(false);
+    if (error) {
+      toast.error(error.message || "Could not sign out. Please try again.");
+      return;
+    }
+    toast.success("Signed out of PrimeDoc");
+    router.push("/");
+    router.refresh();
   };
 
   return (
@@ -64,12 +116,34 @@ export default function Navbar() {
           </nav>
 
           <div className="hidden items-center gap-2 md:flex">
-            <Link href="/login" className={cn(buttonVariants({ variant: "ghost" }))}>
-              Login
-            </Link>
-            <Link href="/register" className={cn(buttonVariants())}>
-              Get Started
-            </Link>
+            {isPending ? (
+              <>
+                <span className="sr-only">Loading your account…</span>
+                <div aria-hidden="true" className="h-9 w-40 animate-pulse rounded-lg bg-muted" />
+              </>
+            ) : user ? (
+              <>
+                <UserChip user={user} />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleSignOut}
+                  disabled={signingOut}
+                >
+                  <LogOut className="size-4" aria-hidden="true" />
+                  {signingOut ? "Signing out…" : "Logout"}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Link href="/login" className={cn(buttonVariants({ variant: "ghost" }))}>
+                  Login
+                </Link>
+                <Link href="/register" className={cn(buttonVariants())}>
+                  Get Started
+                </Link>
+              </>
+            )}
           </div>
 
           <button
@@ -109,21 +183,40 @@ export default function Navbar() {
                   {link.label}
                 </Link>
               ))}
-              <div className="mt-3 flex gap-2 border-t pt-4">
-                <Link
-                  href="/login"
-                  onClick={() => setOpen(false)}
-                  className={cn(buttonVariants({ variant: "outline" }), "flex-1")}
-                >
-                  Login
-                </Link>
-                <Link
-                  href="/register"
-                  onClick={() => setOpen(false)}
-                  className={cn(buttonVariants(), "flex-1")}
-                >
-                  Get Started
-                </Link>
+              <div className="mt-3 border-t pt-4">
+                {isPending ? (
+                  <div aria-hidden="true" className="h-11 animate-pulse rounded-lg bg-muted" />
+                ) : user ? (
+                  <div className="flex items-center gap-3">
+                    <UserChip user={user} />
+                    <Button
+                      variant="outline"
+                      className="flex-1"
+                      onClick={handleSignOut}
+                      disabled={signingOut}
+                    >
+                      <LogOut className="size-4" aria-hidden="true" />
+                      {signingOut ? "Signing out…" : "Logout"}
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    <Link
+                      href="/login"
+                      onClick={() => setOpen(false)}
+                      className={cn(buttonVariants({ variant: "outline" }), "flex-1")}
+                    >
+                      Login
+                    </Link>
+                    <Link
+                      href="/register"
+                      onClick={() => setOpen(false)}
+                      className={cn(buttonVariants(), "flex-1")}
+                    >
+                      Get Started
+                    </Link>
+                  </div>
+                )}
               </div>
             </nav>
           </Container>
