@@ -1,5 +1,6 @@
 import {
   CalendarClock,
+  CalendarRange,
   CreditCard,
   LayoutDashboard,
   ListChecks,
@@ -16,6 +17,7 @@ export const DASHBOARD_NAV = {
   ],
   operator: [
     { label: "Overview", href: "/dashboard/operator", icon: LayoutDashboard, exact: true },
+    { label: "Slots", href: "/dashboard/operator/slots", icon: CalendarRange },
   ],
   admin: [
     { label: "Overview", href: "/dashboard/admin", icon: LayoutDashboard, exact: true },

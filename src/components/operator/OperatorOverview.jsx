@@ -9,7 +9,6 @@ import {
   BarChart3,
   Briefcase,
   Building2,
-  CalendarClock,
   Clock,
   FilePlus2,
   GraduationCap,
@@ -45,7 +44,7 @@ const STATUS_UI = {
     icon: BadgeCheck,
     badgeClass: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200",
     label: "Verified",
-    text: "Your profile is approved and visible in doctor search. Slot management arrives in the next phase.",
+    text: "Your profile is approved and visible in doctor search. Manage consultation slots from the Slots page in the sidebar.",
   },
   rejected: {
     icon: ShieldAlert,
@@ -62,12 +61,6 @@ const STATUS_UI = {
 };
 
 const NEXT_FEATURES = [
-  {
-    icon: CalendarClock,
-    title: "Schedule & slots",
-    description:
-      "Create consultation slots with your fee and visit type, and manage availability day by day. Arrives in the next operator phase.",
-  },
   {
     icon: Users,
     title: "Patient queue",
