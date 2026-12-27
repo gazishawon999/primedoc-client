@@ -1,89 +1,108 @@
+"use client";
+
 import Link from "next/link";
-import { ArrowRight, Baby, Brain, HeartPulse, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowRight, RotateCcw, Stethoscope } from "lucide-react";
 import Container from "@/components/layout/Container";
 import SectionHeading from "@/components/shared/SectionHeading";
 import Reveal from "@/components/shared/Reveal";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
+import DoctorCard from "@/components/doctors/DoctorCard";
+import { useDoctors } from "@/hooks/useDoctors";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
-// Illustrative specialty previews only — no doctor names, photos, ratings,
-// or counts. Real featured doctors will replace these cards via API data.
-const PREVIEWS = [
-  {
-    icon: HeartPulse,
-    specialty: "Cardiology",
-    description: "Heart health, rhythm, and blood-pressure care.",
-    department: "cardiology",
-  },
-  {
-    icon: Brain,
-    specialty: "Neurology",
-    description: "Brain, spine, and nervous-system conditions.",
-    department: "neurology",
-  },
-  {
-    icon: Baby,
-    specialty: "Pediatrics",
-    description: "Care for infants, children, and teenagers.",
-    department: "pediatrics",
-  },
-  {
-    icon: Sparkles,
-    specialty: "Dermatology",
-    description: "Skin, hair, and nail health support.",
-    department: "dermatology",
-  },
-];
+function FeaturedSkeleton() {
+  return (
+    <div className="space-y-4 rounded-2xl border bg-card p-5" aria-hidden="true">
+      <div className="flex items-center gap-4">
+        <Skeleton className="size-14 rounded-full" />
+        <div className="flex-1 space-y-2">
+          <Skeleton className="h-4 w-3/4" />
+          <Skeleton className="h-3 w-1/2" />
+        </div>
+      </div>
+      <Skeleton className="h-4 w-2/3" />
+      <Skeleton className="h-4 w-1/2" />
+      <Skeleton className="h-9 w-full" />
+    </div>
+  );
+}
 
 export default function FeaturedDoctors() {
+  const { data, isLoading, isError, error, refetch } = useDoctors({
+    sort: "rating_desc",
+    limit: 4,
+    page: 1,
+  });
+
+  const doctors = data?.data || [];
+
   return (
     <section className="py-16 sm:py-24">
       <Container>
         <SectionHeading
           eyebrow="Featured specialists"
           title="Specialists patients can trust"
-          description="Doctor profiles will appear here once specialists complete verification. The cards below preview the specialties arriving first."
+          description="The highest-rated verified doctors on PrimeDoc, updated from live specialist profiles."
         />
 
-        <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {PREVIEWS.map((preview, index) => (
-            <Reveal key={preview.specialty} delay={index * 0.08}>
-              <Card className="group h-full transition-shadow hover:shadow-md">
-                <CardContent>
-                  <div className="flex items-start justify-between gap-3">
-                    <span className="flex size-12 items-center justify-center rounded-2xl bg-accent text-primary">
-                      <preview.icon className="size-6" aria-hidden="true" />
-                    </span>
-                    <Badge variant="secondary">Preview</Badge>
-                  </div>
-                  <h3 className="mt-5 text-lg font-semibold">
-                    {preview.specialty}
-                  </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                    {preview.description}
-                  </p>
-                  <Link
-                    href={`/doctors?department=${preview.department}`}
-                    className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-primary transition-colors hover:text-primary/80"
-                  >
-                    Browse specialists
-                    <ArrowRight
-                      className="size-4 transition-transform group-hover:translate-x-0.5"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                </CardContent>
-              </Card>
+        {isLoading ? (
+          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
+            <span className="sr-only">Loading featured doctors…</span>
+            {Array.from({ length: 4 }).map((_, index) => (
+              <FeaturedSkeleton key={index} />
+            ))}
+          </div>
+        ) : isError ? (
+          <div
+            role="alert"
+            className="mx-auto mt-12 max-w-xl rounded-2xl border border-destructive/30 bg-destructive/5 p-8 text-center"
+          >
+            <AlertTriangle className="mx-auto size-8 text-destructive" aria-hidden="true" />
+            <h3 className="mt-4 font-semibold">Could not load featured doctors</h3>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {error?.response?.data?.message ||
+                "We could not load featured doctors right now. Please try again."}
+            </p>
+            <Button variant="outline" className="mt-5" onClick={() => refetch()}>
+              <RotateCcw className="size-4" aria-hidden="true" />
+              Retry
+            </Button>
+          </div>
+        ) : doctors.length === 0 ? (
+          <div className="mx-auto mt-12 max-w-xl rounded-2xl border border-dashed bg-card p-8 text-center">
+            <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-accent text-primary">
+              <Stethoscope className="size-6" aria-hidden="true" />
+            </span>
+            <h3 className="mt-4 font-semibold">Featured doctors are coming soon</h3>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              Verified specialist profiles will be featured here once doctors
+              complete verification on PrimeDoc.
+            </p>
+            <Link href="/doctors" className={cn(buttonVariants({ variant: "outline" }), "mt-5")}>
+              Browse doctors
+            </Link>
+          </div>
+        ) : (
+          <>
+            <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {doctors.map((doctor, index) => (
+                <Reveal key={doctor.id} delay={index * 0.08}>
+                  <DoctorCard doctor={doctor} />
+                </Reveal>
+              ))}
+            </div>
+            <Reveal delay={0.1} className="mt-10 text-center">
+              <Link
+                href="/doctors"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary transition-colors hover:text-primary/80"
+              >
+                Browse all doctors
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
             </Reveal>
-          ))}
-        </div>
-
-        <Reveal delay={0.1} className="mt-8 text-center">
-          <p className="text-sm text-muted-foreground">
-            Illustrative previews — live featured doctors will be loaded from
-            PrimeDoc as profiles are verified.
-          </p>
-        </Reveal>
+          </>
+        )}
       </Container>
     </section>
   );

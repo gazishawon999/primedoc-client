@@ -56,6 +56,10 @@ export async function getAccessToken({ forceRefresh = false } = {}) {
 }
 
 api.interceptors.request.use(async (config) => {
+  // Public catalog requests pass { skipAuth: true } so no JWT is fetched.
+  if (config.skipAuth) {
+    return config;
+  }
   if (config.headers?.Authorization) {
     return config;
   }
@@ -79,7 +83,7 @@ api.interceptors.response.use(
     const status = error?.response?.status;
 
     const isAuthRequest = String(config?.url || "").includes("/api/auth/");
-    if (status === 401 && config && !config._retry && !isAuthRequest) {
+    if (status === 401 && config && !config._retry && !config.skipAuth && !isAuthRequest) {
       config._retry = true;
       try {
         const token = await getAccessToken({ forceRefresh: true });

@@ -18,14 +18,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const SPECIALTIES = [
-  "",
-  "Cardiology",
-  "Neurology",
-  "Pediatrics",
-  "Dermatology",
-  "Orthopedics",
-  "General Medicine",
+// Values are backend department slugs; the catalog accepts them via the
+// `department` query parameter (names are slugified server-side too).
+const DEPARTMENTS = [
+  { value: "", label: "Any specialty" },
+  { value: "cardiology", label: "Cardiology" },
+  { value: "neurology", label: "Neurology" },
+  { value: "pediatrics", label: "Pediatrics" },
+  { value: "dermatology", label: "Dermatology" },
+  { value: "orthopedics", label: "Orthopedics" },
+  { value: "general-medicine", label: "General Medicine" },
 ];
 
 const PREVIEW_ROWS = [
@@ -36,13 +38,13 @@ const PREVIEW_ROWS = [
 
 export default function Hero() {
   const router = useRouter();
-  const [specialty, setSpecialty] = useState("");
+  const [department, setDepartment] = useState("");
   const [location, setLocation] = useState("");
 
   const handleSearch = (event) => {
     event.preventDefault();
     const params = new URLSearchParams();
-    if (specialty) params.set("specialty", specialty);
+    if (department) params.set("department", department);
     if (location.trim()) params.set("location", location.trim());
     const query = params.toString();
     router.push(query ? `/doctors?${query}` : "/doctors");
@@ -86,20 +88,20 @@ export default function Hero() {
               >
                 <div className="flex-1">
                   <label
-                    htmlFor="hero-specialty"
+                    htmlFor="hero-department"
                     className="mb-1.5 block text-sm font-medium text-foreground"
                   >
-                    Specialty
+                    Department
                   </label>
                   <select
-                    id="hero-specialty"
-                    value={specialty}
-                    onChange={(event) => setSpecialty(event.target.value)}
+                    id="hero-department"
+                    value={department}
+                    onChange={(event) => setDepartment(event.target.value)}
                     className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base shadow-xs transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
                   >
-                    {SPECIALTIES.map((option) => (
-                      <option key={option || "any"} value={option}>
-                        {option || "Any specialty"}
+                    {DEPARTMENTS.map((option) => (
+                      <option key={option.value || "any"} value={option.value}>
+                        {option.label}
                       </option>
                     ))}
                   </select>
@@ -132,8 +134,7 @@ export default function Hero() {
                 </Button>
               </form>
               <p className="mt-3 text-sm text-muted-foreground">
-                Doctor search opens in the next phase — this preview already
-                shows how it will work.
+                Search verified specialists by department and city.
               </p>
             </Reveal>
           </div>
