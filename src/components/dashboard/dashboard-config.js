@@ -1,17 +1,17 @@
 import {
   CalendarClock,
   CreditCard,
-  History,
   LayoutDashboard,
+  ListChecks,
 } from "lucide-react";
 
-// Sidebar navigation per role. Patient links anchor to the overview
-// sections until dedicated sub-pages land in later phases.
+// Sidebar navigation per role. Patient section anchors still target the
+// overview sections; the full list lives at its own route.
 export const DASHBOARD_NAV = {
   patient: [
     { label: "Overview", href: "/dashboard/patient", icon: LayoutDashboard, exact: true },
+    { label: "All appointments", href: "/dashboard/patient/appointments", icon: ListChecks },
     { label: "Upcoming", href: "/dashboard/patient#upcoming", icon: CalendarClock },
-    { label: "History", href: "/dashboard/patient#history", icon: History },
     { label: "Payments", href: "/dashboard/patient#payments", icon: CreditCard },
   ],
   operator: [

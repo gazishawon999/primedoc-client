@@ -11,10 +11,12 @@ import {
   Video,
 } from "lucide-react";
 import { usePublicDoctorSlots } from "@/hooks/useDoctors";
+import { authClient } from "@/lib/auth-client";
 import { formatBDTFee, formatSlotDate, formatSlotTime } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
 function ModeChip({ mode }) {
   const isOnline = mode === "online";
@@ -30,7 +32,14 @@ function ModeChip({ mode }) {
   );
 }
 
-export default function DoctorSlots({ doctorId }) {
+export default function DoctorSlots({ doctorId, selectedSlotId, onBookRequest }) {
+  const { data: session, isPending: isSessionPending } = authClient.useSession();
+  const user = session?.user;
+  const isPatient = user?.role === "patient";
+  // Signed-out users keep an enabled button: clicking it starts the login
+  // redirect (handled by the parent booking flow). Non-patients are blocked.
+  const bookingDisabled = isSessionPending || (Boolean(user) && !isPatient);
+
   const { data, isLoading, isError, error, refetch } = usePublicDoctorSlots(doctorId, {
     page: 1,
     limit: 50,
@@ -49,7 +58,7 @@ export default function DoctorSlots({ doctorId }) {
   const grouped = [...groups.entries()];
 
   return (
-    <section aria-labelledby="doctor-slots-heading" className="mt-8">
+    <section id="available-slots" aria-labelledby="doctor-slots-heading" className="mt-8 scroll-mt-24">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="doctor-slots-heading" className="flex items-center gap-2 text-xl font-semibold">
           <CalendarClock className="size-5 text-primary" aria-hidden="true" />
@@ -101,28 +110,39 @@ export default function DoctorSlots({ doctorId }) {
                   {formatSlotDate(date)}
                 </h3>
                 <ul className="mt-3 space-y-2.5">
-                  {daySlots.map((slot) => (
-                    <li
-                      key={slot.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card px-4 py-3"
-                    >
-                      <div className="flex flex-wrap items-center gap-3">
-                        <span className="inline-flex items-center gap-1.5 font-medium">
-                          <Clock className="size-4 text-muted-foreground" aria-hidden="true" />
-                          {formatSlotTime(slot.startTime)} – {formatSlotTime(slot.endTime)}
-                        </span>
-                        <ModeChip mode={slot.mode} />
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className="font-semibold text-primary">
-                          {formatBDTFee(slot.fee)}
-                        </span>
-                        <Button size="sm" disabled aria-disabled="true" title="Booking opens in the next phase">
-                          Book
-                        </Button>
-                      </div>
-                    </li>
-                  ))}
+                  {daySlots.map((slot) => {
+                    const isSelected = selectedSlotId === slot.id;
+                    return (
+                      <li
+                        key={slot.id}
+                        className={cn(
+                          "flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card px-4 py-3",
+                          isSelected && "ring-2 ring-primary/50",
+                        )}
+                      >
+                        <div className="flex flex-wrap items-center gap-3">
+                          <span className="inline-flex items-center gap-1.5 font-medium">
+                            <Clock className="size-4 text-muted-foreground" aria-hidden="true" />
+                            {formatSlotTime(slot.startTime)} – {formatSlotTime(slot.endTime)}
+                          </span>
+                          <ModeChip mode={slot.mode} />
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="font-semibold text-primary">
+                            {formatBDTFee(slot.fee)}
+                          </span>
+                          <Button
+                            size="sm"
+                            disabled={bookingDisabled}
+                            aria-pressed={isSelected}
+                            onClick={() => onBookRequest?.(slot)}
+                          >
+                            Book
+                          </Button>
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             ))}
@@ -133,7 +153,13 @@ export default function DoctorSlots({ doctorId }) {
             </p>
           ) : null}
           <p className="mt-4 text-xs text-muted-foreground">
-            Booking opens in the next phase — slots above are preview only.
+            {isSessionPending
+              ? "Checking your session…"
+              : !user
+                ? "Sign in as a patient to book one of these slots."
+                : !isPatient
+                  ? "Only patient accounts can book appointments."
+                  : "Select Book on a slot to confirm — payment comes next."}
           </p>
         </>
       )}

@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import {
   ArrowLeft,
   BadgeCheck,
@@ -19,8 +21,15 @@ import {
 } from "lucide-react";
 import Container from "@/components/layout/Container";
 import DoctorSlots from "./DoctorSlots";
+import BookingDialog from "./BookingDialog";
 import { useDoctor } from "@/hooks/useDoctors";
-import { formatBDTFee, formatDepartmentName } from "@/lib/format";
+import { authClient } from "@/lib/auth-client";
+import {
+  formatBDTFee,
+  formatDepartmentName,
+  formatSlotDate,
+  formatSlotTime,
+} from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -93,7 +102,12 @@ function NotFoundState() {
 }
 
 export default function DoctorDetail({ doctorId }) {
+  const router = useRouter();
   const [imageFailed, setImageFailed] = useState(false);
+  const [selectedSlot, setSelectedSlot] = useState(null);
+  const [bookingOpen, setBookingOpen] = useState(false);
+  const { data: session, isPending: isSessionPending } = authClient.useSession();
+  const currentUser = session?.user;
   const isValidId = DOCTOR_ID_RE.test(doctorId || "");
   const { data, isLoading, isError, error, refetch } = useDoctor(doctorId, {
     enabled: isValidId,
@@ -146,6 +160,45 @@ export default function DoctorDetail({ doctorId }) {
 
   const modes = doctor.availability?.modes || [];
   const showImage = doctor.image && !imageFailed;
+
+  const handleBookRequest = (slot) => {
+    if (isSessionPending) {
+      return;
+    }
+    if (!currentUser) {
+      toast.info("Please sign in as a patient to book this slot.");
+      router.push(`/login?callbackUrl=${encodeURIComponent(`/doctors/${doctor.id}`)}`);
+      return;
+    }
+    if (currentUser.role !== "patient") {
+      toast.error("Only patient accounts can book appointments.");
+      return;
+    }
+    setSelectedSlot(slot);
+    setBookingOpen(true);
+  };
+
+  const handleSidebarBook = () => {
+    if (!selectedSlot) {
+      document
+        .getElementById("available-slots")
+        ?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    handleBookRequest(selectedSlot);
+  };
+
+  const handleBooked = () => {
+    setBookingOpen(false);
+    setSelectedSlot(null);
+    router.push("/dashboard/patient");
+    router.refresh();
+  };
+
+  const handleBookingConflict = () => {
+    setBookingOpen(false);
+    setSelectedSlot(null);
+  };
 
   return (
     <Container className="py-8 sm:py-12">
@@ -268,7 +321,11 @@ export default function DoctorDetail({ doctorId }) {
             )}
           </section>
 
-          <DoctorSlots doctorId={doctor.id} />
+          <DoctorSlots
+            doctorId={doctor.id}
+            selectedSlotId={selectedSlot?.id}
+            onBookRequest={handleBookRequest}
+          />
         </div>
 
         <aside className="rounded-3xl border bg-card p-6 lg:sticky lg:top-24" aria-label="Booking summary">
@@ -287,12 +344,24 @@ export default function DoctorDetail({ doctorId }) {
             </p>
           ) : null}
 
-          <Button size="lg" className="mt-5 w-full" disabled>
-            Book appointment
+          <Button
+            size="lg"
+            className="mt-5 w-full"
+            disabled={isSessionPending}
+            onClick={handleSidebarBook}
+          >
+            {selectedSlot
+              ? currentUser?.role === "patient"
+                ? "Book this slot"
+                : currentUser
+                  ? "Patients only"
+                  : "Sign in to book"
+              : "Choose a slot to book"}
           </Button>
           <p className="mt-3 text-center text-xs leading-relaxed text-muted-foreground">
-            Booking opens in the next phase. Available slots are shown for
-            preview only.
+            {selectedSlot
+              ? `${formatSlotDate(selectedSlot.date)} · ${formatSlotTime(selectedSlot.startTime)} – ${formatSlotTime(selectedSlot.endTime)}`
+              : "Pick a time from Available slots to continue. Payment comes after booking."}
           </p>
 
           <Link
@@ -303,6 +372,18 @@ export default function DoctorDetail({ doctorId }) {
           </Link>
         </aside>
       </div>
+
+      {selectedSlot ? (
+        <BookingDialog
+          key={selectedSlot.id}
+          doctor={doctor}
+          slot={selectedSlot}
+          open={bookingOpen}
+          onOpenChange={setBookingOpen}
+          onBooked={handleBooked}
+          onConflict={handleBookingConflict}
+        />
+      ) : null}
     </Container>
   );
 }
