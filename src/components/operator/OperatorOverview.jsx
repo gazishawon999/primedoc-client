@@ -65,7 +65,7 @@ const NEXT_FEATURES = [
     icon: Users,
     title: "Patient queue",
     description:
-      "See upcoming patients once appointment tools for doctors launch in a later phase.",
+      "See upcoming patients in your queue and update consultation progress from each appointment.",
   },
   {
     icon: BarChart3,

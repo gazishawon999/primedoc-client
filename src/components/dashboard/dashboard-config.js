@@ -17,6 +17,7 @@ export const DASHBOARD_NAV = {
   ],
   operator: [
     { label: "Overview", href: "/dashboard/operator", icon: LayoutDashboard, exact: true },
+    { label: "Appointments", href: "/dashboard/operator/appointments", icon: ListChecks },
     { label: "Slots", href: "/dashboard/operator/slots", icon: CalendarRange },
   ],
   admin: [
