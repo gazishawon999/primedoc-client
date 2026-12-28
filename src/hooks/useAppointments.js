@@ -13,6 +13,7 @@ export const appointmentKeys = {
   patientList: (params) => ["appointments", "patient", "list", params],
   patientDetail: (id) => ["appointments", "detail", id],
   paymentStatus: (id) => ["appointments", "payment-status", id],
+  prescription: (id) => ["appointments", "prescription", id],
 };
 
 function normalizeAppointmentListParams(params = {}) {
@@ -109,6 +110,21 @@ async function fetchPaymentStatus(id) {
   return data;
 }
 
+async function fetchPatientPrescription(id) {
+  try {
+    const { data } = await api.get(`/appointments/${id}/prescription`);
+    return data;
+  } catch (error) {
+    // 404 = no prescription issued yet (or not the caller's appointment —
+    // indistinguishable by design); surface the empty state as null
+    // instead of a retrying error query.
+    if (error?.response?.status === 404) {
+      return null;
+    }
+    throw error;
+  }
+}
+
 async function initiatePayment(appointmentId) {
   // No body fields: the amount comes from the stored appointment fee and
   // the attempt is created server-side. Returns { gatewayUrl, tranId }.
@@ -122,6 +138,15 @@ export function usePaymentStatus(id, options = {}) {
     queryFn: () => fetchPaymentStatus(id),
     enabled: options.enabled !== false && Boolean(id),
     refetchInterval: options.refetchInterval,
+    retry: noRetryOnClientError,
+  });
+}
+
+export function usePatientPrescription(id, options = {}) {
+  return useQuery({
+    queryKey: appointmentKeys.prescription(id),
+    queryFn: () => fetchPatientPrescription(id),
+    enabled: options.enabled !== false && Boolean(id),
     retry: noRetryOnClientError,
   });
 }
