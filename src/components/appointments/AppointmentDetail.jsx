@@ -6,6 +6,7 @@ import {
   Building2,
   CalendarClock,
   Clock,
+  Pill,
   RotateCcw,
   SearchX,
   TriangleAlert,
@@ -19,8 +20,10 @@ import {
   PaymentStatusBadge,
 } from "./AppointmentCard";
 import PayNowButton from "@/components/payments/PayNowButton";
+import PrescriptionView from "@/components/prescriptions/PrescriptionView";
 import {
   usePatientAppointment,
+  usePatientPrescription,
   usePaymentStatus,
 } from "@/hooks/useAppointments";
 import {
@@ -101,6 +104,13 @@ export default function AppointmentDetail({ appointmentId }) {
     data: paymentStatusData,
     refetch: refetchPaymentStatus,
   } = usePaymentStatus(appointmentId, { enabled: isValidId });
+  const {
+    data: prescriptionData,
+    isLoading: isPrescriptionLoading,
+    isError: isPrescriptionError,
+    error: prescriptionError,
+    refetch: refetchPrescription,
+  } = usePatientPrescription(appointmentId, { enabled: isValidId });
 
   if (!isValidId) {
     return <NotFoundState />;
@@ -151,6 +161,8 @@ export default function AppointmentDetail({ appointmentId }) {
   }
 
   const paymentStatus = paymentStatusData?.data;
+  // The prescription hook resolves 404 (none issued yet) to null.
+  const prescription = prescriptionData?.data ?? null;
   const isOnline = appointment.mode === "online";
   const showPay = appointment.status === "pending" && appointment.paymentStatus === "unpaid";
   const showCancel = canCancelAppointment(appointment);
@@ -239,6 +251,7 @@ export default function AppointmentDetail({ appointmentId }) {
       </div>
 
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1fr_340px]">
+       <div className="space-y-6">
         <section aria-labelledby="appointment-symptoms-heading" className="rounded-3xl border bg-card p-6 sm:p-8">
           <h2 id="appointment-symptoms-heading" className="text-lg font-semibold">
             Symptoms / notes
@@ -247,6 +260,47 @@ export default function AppointmentDetail({ appointmentId }) {
             {appointment.symptoms || "No symptoms or notes were added for this appointment."}
           </p>
         </section>
+
+        <section aria-labelledby="patient-prescription-heading" className="rounded-3xl border bg-card p-6 sm:p-8">
+          <h2 id="patient-prescription-heading" className="flex items-center gap-2 text-lg font-semibold">
+            <Pill className="size-5 text-primary" aria-hidden="true" />
+            Prescription
+          </h2>
+          {isPrescriptionLoading ? (
+            <div aria-busy="true" className="mt-4">
+              <span className="sr-only">Loading prescription…</span>
+              <Skeleton className="h-36 rounded-xl" />
+            </div>
+          ) : isPrescriptionError ? (
+            <div role="alert" className="mt-4 rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-center">
+              <TriangleAlert className="mx-auto size-6 text-destructive" aria-hidden="true" />
+              <p className="mt-2 text-sm font-medium">Could not load the prescription</p>
+              <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
+                {prescriptionError?.response?.data?.message || "Please try again."}
+              </p>
+              <Button variant="outline" size="sm" className="mt-4" onClick={() => refetchPrescription()}>
+                <RotateCcw className="size-4" aria-hidden="true" />
+                Retry
+              </Button>
+            </div>
+          ) : prescription ? (
+            <div className="mt-4">
+              <PrescriptionView
+                prescription={prescription}
+                downloadPath={`/appointments/${appointment.id}/prescription/download`}
+              />
+            </div>
+          ) : (
+            <div className="mt-4 rounded-xl border border-dashed bg-muted/30 px-4 py-6 text-center">
+              <p className="font-medium">No prescription issued yet</p>
+              <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
+                Your doctor has not issued a prescription for this appointment. It will appear
+                here once they do.
+              </p>
+            </div>
+          )}
+        </section>
+       </div>
 
         <aside className="rounded-3xl border bg-card p-6" aria-label="Payment and actions">
           <h2 className="font-semibold">Payment</h2>
