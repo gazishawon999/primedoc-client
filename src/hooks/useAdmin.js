@@ -12,6 +12,7 @@ export const adminKeys = {
   all: ["admin"],
   stats: ["admin", "stats"],
   doctors: (params) => ["admin", "doctors", params],
+  users: (params) => ["admin", "users", params],
 };
 
 function noRetryOnClientError(failureCount, error) {
@@ -120,4 +121,53 @@ export function useSuspendDoctor() {
 
 export function useReactivateDoctor() {
   return useAdminDoctorDecision(reactivateDoctor);
+}
+
+// --- User & role management --------------------------------------------------
+
+function normalizeAdminUserParams(params = {}) {
+  const normalized = {
+    page: params.page ?? 1,
+    limit: params.limit ?? 10,
+  };
+  if (params.role) normalized.role = params.role;
+  if (params.search?.trim()) normalized.search = params.search.trim();
+  if (params.sort) normalized.sort = params.sort;
+  return normalized;
+}
+
+async function fetchAdminUsers(params) {
+  const { data } = await api.get("/admin/users", { params });
+  return data;
+}
+
+export function useAdminUsers(params = {}, options = {}) {
+  const normalized = normalizeAdminUserParams(params);
+  return useQuery({
+    queryKey: adminKeys.users(normalized),
+    queryFn: () => fetchAdminUsers(normalized),
+    placeholderData: (previous) => previous,
+    enabled: options.enabled !== false,
+    retry: noRetryOnClientError,
+  });
+}
+
+async function updateUserRole({ userId, role }) {
+  const { data } = await api.patch(`/admin/users/${userId}/role`, { role });
+  return data;
+}
+
+export function useUpdateUserRole() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: updateUserRole,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: adminKeys.all });
+    },
+    onError: (error) => {
+      if (error?.response?.status === 409) {
+        queryClient.invalidateQueries({ queryKey: adminKeys.all });
+      }
+    },
+  });
 }

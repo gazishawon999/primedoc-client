@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   ListChecks,
   Stethoscope,
+  Users,
 } from "lucide-react";
 
 // Sidebar navigation per role. Patient section anchors still target the
@@ -24,5 +25,6 @@ export const DASHBOARD_NAV = {
   admin: [
     { label: "Overview", href: "/dashboard/admin", icon: LayoutDashboard, exact: true },
     { label: "Doctors", href: "/dashboard/admin/doctors", icon: Stethoscope },
+    { label: "Users", href: "/dashboard/admin/users", icon: Users },
   ],
 };
