@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 
 // Admin dashboard hooks (authenticated — JWT interceptor applies; the
@@ -11,6 +11,7 @@ import api from "@/lib/api";
 export const adminKeys = {
   all: ["admin"],
   stats: ["admin", "stats"],
+  doctors: (params) => ["admin", "doctors", params],
 };
 
 function noRetryOnClientError(failureCount, error) {
@@ -34,4 +35,89 @@ export function useAdminStats(options = {}) {
     staleTime: 60_000,
     retry: noRetryOnClientError,
   });
+}
+
+// --- Doctor verification management ----------------------------------------
+
+function normalizeAdminDoctorParams(params = {}) {
+  const normalized = {
+    page: params.page ?? 1,
+    limit: params.limit ?? 10,
+  };
+  if (params.verificationStatus) normalized.verificationStatus = params.verificationStatus;
+  if (params.search?.trim()) normalized.search = params.search.trim();
+  if (params.department) normalized.department = params.department;
+  if (params.specialization?.trim()) normalized.specialization = params.specialization.trim();
+  if (params.sort) normalized.sort = params.sort;
+  return normalized;
+}
+
+async function fetchAdminDoctors(params) {
+  const { data } = await api.get("/admin/doctors", { params });
+  return data;
+}
+
+export function useAdminDoctors(params = {}, options = {}) {
+  const normalized = normalizeAdminDoctorParams(params);
+  return useQuery({
+    queryKey: adminKeys.doctors(normalized),
+    queryFn: () => fetchAdminDoctors(normalized),
+    placeholderData: (previous) => previous,
+    enabled: options.enabled !== false,
+    retry: noRetryOnClientError,
+  });
+}
+
+async function approveDoctor({ doctorId }) {
+  const { data } = await api.patch(`/admin/doctors/${doctorId}/approve`, {});
+  return data;
+}
+
+async function rejectDoctor({ doctorId, reason }) {
+  const { data } = await api.patch(`/admin/doctors/${doctorId}/reject`, { reason });
+  return data;
+}
+
+async function suspendDoctor({ doctorId }) {
+  const { data } = await api.patch(`/admin/doctors/${doctorId}/suspend`, {});
+  return data;
+}
+
+async function reactivateDoctor({ doctorId }) {
+  const { data } = await api.patch(`/admin/doctors/${doctorId}/reactivate`, {});
+  return data;
+}
+
+// Decisions change the queue and the overview totals, so refresh the whole
+// admin namespace on success — and on 409, so the UI converges on the
+// backend's current status (mirrors the operator transition pattern).
+function useAdminDoctorDecision(mutationFn) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: adminKeys.all });
+    },
+    onError: (error) => {
+      if (error?.response?.status === 409) {
+        queryClient.invalidateQueries({ queryKey: adminKeys.all });
+      }
+    },
+  });
+}
+
+export function useApproveDoctor() {
+  return useAdminDoctorDecision(approveDoctor);
+}
+
+export function useRejectDoctor() {
+  return useAdminDoctorDecision(rejectDoctor);
+}
+
+export function useSuspendDoctor() {
+  return useAdminDoctorDecision(suspendDoctor);
+}
+
+export function useReactivateDoctor() {
+  return useAdminDoctorDecision(reactivateDoctor);
 }

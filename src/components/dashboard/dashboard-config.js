@@ -4,6 +4,7 @@ import {
   CreditCard,
   LayoutDashboard,
   ListChecks,
+  Stethoscope,
 } from "lucide-react";
 
 // Sidebar navigation per role. Patient section anchors still target the
@@ -22,5 +23,6 @@ export const DASHBOARD_NAV = {
   ],
   admin: [
     { label: "Overview", href: "/dashboard/admin", icon: LayoutDashboard, exact: true },
+    { label: "Doctors", href: "/dashboard/admin/doctors", icon: Stethoscope },
   ],
 };
