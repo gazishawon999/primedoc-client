@@ -131,6 +131,7 @@ function normalizeAdminUserParams(params = {}) {
     limit: params.limit ?? 10,
   };
   if (params.role) normalized.role = params.role;
+  if (typeof params.suspended === "boolean") normalized.suspended = String(params.suspended);
   if (params.search?.trim()) normalized.search = params.search.trim();
   if (params.sort) normalized.sort = params.sort;
   return normalized;
@@ -161,6 +162,46 @@ export function useUpdateUserRole() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: updateUserRole,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: adminKeys.all });
+    },
+    onError: (error) => {
+      if (error?.response?.status === 409) {
+        queryClient.invalidateQueries({ queryKey: adminKeys.all });
+      }
+    },
+  });
+}
+
+async function suspendUser({ userId, reason }) {
+  const { data } = await api.patch(`/admin/users/${userId}/suspend`, { reason });
+  return data;
+}
+
+async function reactivateUser({ userId }) {
+  const { data } = await api.patch(`/admin/users/${userId}/reactivate`, {});
+  return data;
+}
+
+export function useSuspendUser() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: suspendUser,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: adminKeys.all });
+    },
+    onError: (error) => {
+      if (error?.response?.status === 409) {
+        queryClient.invalidateQueries({ queryKey: adminKeys.all });
+      }
+    },
+  });
+}
+
+export function useReactivateUser() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: reactivateUser,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: adminKeys.all });
     },

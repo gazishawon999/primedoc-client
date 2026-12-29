@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import {
   ArrowRight,
   CheckCircle2,
@@ -11,6 +14,8 @@ import {
   RotateCcw,
   Search,
   ShieldAlert,
+  ShieldCheck,
+  ShieldOff,
   TriangleAlert,
   UserCog,
   X,
@@ -19,7 +24,12 @@ import {
 import { toast } from "sonner";
 import Reveal from "@/components/shared/Reveal";
 import { authClient } from "@/lib/auth-client";
-import { useAdminUsers, useUpdateUserRole } from "@/hooks/useAdmin";
+import {
+  useAdminUsers,
+  useReactivateUser,
+  useSuspendUser,
+  useUpdateUserRole,
+} from "@/hooks/useAdmin";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,6 +43,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -63,6 +74,21 @@ const ROLE_OPTIONS = [
   { value: "operator", label: "Operator" },
   { value: "admin", label: "Admin" },
 ];
+
+const ACCOUNT_STATUS_OPTIONS = [
+  { value: "all", label: "All accounts" },
+  { value: "active", label: "Active" },
+  { value: "suspended", label: "Suspended" },
+];
+
+// Mirrors the backend suspension-reason validator: required, trimmed
+// length 1-500.
+const suspendSchema = z.object({
+  reason: z
+    .string()
+    .refine((value) => value.trim().length >= 1, "A reason is required")
+    .refine((value) => value.trim().length <= 500, "Reason must be 500 characters or fewer"),
+});
 
 const SORT_OPTIONS = [
   { value: "createdAt_desc", label: "Newest first" },
@@ -136,6 +162,12 @@ export default function AdminUsersPage() {
   const currentUserId = session?.user?.id ? String(session.user.id) : null;
 
   const [roleFilter, setRoleFilter] = useState(() => searchParams.get("role") || "");
+  const [accountStatus, setAccountStatus] = useState(() => {
+    const suspended = searchParams.get("suspended");
+    if (suspended === "true") return "suspended";
+    if (suspended === "false") return "active";
+    return "all";
+  });
   const [sort, setSort] = useState(() => searchParams.get("sort") || "createdAt_desc");
   const [page, setPage] = useState(() => {
     const parsed = Number.parseInt(searchParams.get("page") || "1", 10);
@@ -148,6 +180,8 @@ export default function AdminUsersPage() {
 
   const [roleTarget, setRoleTarget] = useState(null);
   const [proposedRole, setProposedRole] = useState("patient");
+  const [suspendTarget, setSuspendTarget] = useState(null);
+  const [reactivateTarget, setReactivateTarget] = useState(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(searchInput.trim()), 400);
@@ -158,6 +192,8 @@ export default function AdminUsersPage() {
   useEffect(() => {
     const params = new URLSearchParams();
     if (roleFilter) params.set("role", roleFilter);
+    if (accountStatus === "suspended") params.set("suspended", "true");
+    if (accountStatus === "active") params.set("suspended", "false");
     if (debouncedSearch) params.set("search", debouncedSearch);
     if (sort !== "createdAt_desc") params.set("sort", sort);
     if (page > 1) params.set("page", String(page));
@@ -166,10 +202,16 @@ export default function AdminUsersPage() {
       lastWrittenRef.current = query;
       router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
     }
-  }, [roleFilter, sort, page, debouncedSearch, pathname, router]);
+  }, [roleFilter, accountStatus, sort, page, debouncedSearch, pathname, router]);
 
   const { data, isLoading, isFetching, isError, error, refetch } = useAdminUsers({
     role: roleFilter || undefined,
+    suspended:
+      accountStatus === "suspended"
+        ? true
+        : accountStatus === "active"
+          ? false
+          : undefined,
     search: debouncedSearch || undefined,
     sort,
     page,
@@ -177,13 +219,29 @@ export default function AdminUsersPage() {
   });
 
   const updateRole = useUpdateUserRole();
+  const suspendUser = useSuspendUser();
+  const reactivateUser = useReactivateUser();
+
+  const {
+    register,
+    handleSubmit,
+    reset: resetSuspendForm,
+    formState: { errors: suspendErrors, isSubmitting: suspendSubmitting },
+  } = useForm({
+    resolver: zodResolver(suspendSchema),
+    defaultValues: { reason: "" },
+  });
 
   const users = data?.data || [];
   const pagination = data?.pagination || { page, limit: 10, total: 0, totalPages: 0 };
-  const hasFilters = Boolean(roleFilter || debouncedSearch || sort !== "createdAt_desc");
+  const hasFilters = Boolean(
+    roleFilter || accountStatus !== "all" || debouncedSearch || sort !== "createdAt_desc",
+  );
+  const anySuspensionPending = suspendUser.isPending || reactivateUser.isPending;
 
   const clearFilters = () => {
     setRoleFilter("");
+    setAccountStatus("all");
     setSort("createdAt_desc");
     setSearchInput("");
     setDebouncedSearch("");
@@ -224,6 +282,50 @@ export default function AdminUsersPage() {
     updateRole.isPending && roleTarget
       ? String(updateRole.variables?.userId) === String(roleTarget.id)
       : false;
+
+  const handleSuspensionError = (suspensionError, fallback) => {
+    const httpStatus = suspensionError?.response?.status;
+    const message =
+      httpStatus === 409
+        ? suspensionError?.response?.data?.message ||
+          "This account's suspension status has changed. Refreshing the latest list…"
+        : suspensionError?.response?.data?.message || fallback;
+    toast.error(message);
+    if (httpStatus === 409) {
+      setSuspendTarget(null);
+      setReactivateTarget(null);
+      resetSuspendForm({ reason: "" });
+    }
+  };
+
+  const onSuspendSubmit = async (values) => {
+    if (!suspendTarget) return;
+    try {
+      await suspendUser.mutateAsync({
+        userId: suspendTarget.id,
+        reason: values.reason.trim(),
+      });
+      toast.success("User suspended");
+      setSuspendTarget(null);
+      resetSuspendForm({ reason: "" });
+    } catch (suspendError) {
+      handleSuspensionError(suspendError, "Could not suspend this user. Please try again.");
+    }
+  };
+
+  const handleReactivate = async () => {
+    if (!reactivateTarget) return;
+    try {
+      await reactivateUser.mutateAsync({ userId: reactivateTarget.id });
+      toast.success("User reactivated");
+      setReactivateTarget(null);
+    } catch (reactivateError) {
+      handleSuspensionError(
+        reactivateError,
+        "Could not reactivate this user. Please try again.",
+      );
+    }
+  };
 
   return (
     <div>
@@ -267,6 +369,24 @@ export default function AdminUsersPage() {
               </SelectTrigger>
               <SelectContent>
                 {ROLE_FILTER_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="admin-user-account-status">Account status</Label>
+            <Select
+              value={accountStatus}
+              onValueChange={applyFilter(setAccountStatus)}
+            >
+              <SelectTrigger id="admin-user-account-status" className="mt-1.5 h-11 w-44">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {ACCOUNT_STATUS_OPTIONS.map((option) => (
                   <SelectItem key={option.value} value={option.value}>
                     {option.label}
                   </SelectItem>
@@ -352,6 +472,7 @@ export default function AdminUsersPage() {
                 <TableRow>
                   <TableHead>User</TableHead>
                   <TableHead>Role</TableHead>
+                  <TableHead>Account status</TableHead>
                   <TableHead>Email verified</TableHead>
                   <TableHead>Joined</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
@@ -376,11 +497,34 @@ export default function AdminUsersPage() {
                               ) : null}
                             </p>
                             <p className="truncate text-sm text-muted-foreground">{user.email}</p>
+                            {user.suspended ? (
+                              <p className="truncate text-xs text-rose-600 dark:text-rose-400">
+                                Suspended {formatDateTime(user.suspendedAt)}
+                                {user.suspensionReason ? ` — “${user.suspensionReason}”` : ""}
+                              </p>
+                            ) : null}
                           </div>
                         </div>
                       </TableCell>
                       <TableCell>
                         <RoleBadge role={user.role} />
+                      </TableCell>
+                      <TableCell>
+                        {user.suspended ? (
+                          <Badge
+                            variant="outline"
+                            className="bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-200"
+                          >
+                            Suspended
+                          </Badge>
+                        ) : (
+                          <Badge
+                            variant="outline"
+                            className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200"
+                          >
+                            Active
+                          </Badge>
+                        )}
                       </TableCell>
                       <TableCell>
                         {user.emailVerified ? (
@@ -400,20 +544,46 @@ export default function AdminUsersPage() {
                         {isOwnRow ? (
                           <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                             <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
-                            You cannot change your own role
+                            You cannot change your own role or suspension
                           </p>
                         ) : (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={updateRole.isPending}
-                            onClick={() => openRoleDialog(user)}
-                            aria-label={`Change role for ${user.name || user.email}`}
-                          >
-                            <UserCog className="size-4" aria-hidden="true" />
-                            <span className="hidden sm:inline">Change role</span>
-                          </Button>
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={updateRole.isPending || anySuspensionPending}
+                              onClick={() => openRoleDialog(user)}
+                              aria-label={`Change role for ${user.name || user.email}`}
+                            >
+                              <UserCog className="size-4" aria-hidden="true" />
+                              <span className="hidden sm:inline">Change role</span>
+                            </Button>
+                            {user.suspended ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={anySuspensionPending || updateRole.isPending}
+                                onClick={() => setReactivateTarget(user)}
+                                aria-label={`Reactivate ${user.name || user.email}`}
+                              >
+                                <ShieldCheck className="size-4" aria-hidden="true" />
+                                <span className="hidden sm:inline">Reactivate</span>
+                              </Button>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={anySuspensionPending || updateRole.isPending}
+                                onClick={() => setSuspendTarget(user)}
+                                aria-label={`Suspend ${user.name || user.email}`}
+                              >
+                                <ShieldOff className="size-4" aria-hidden="true" />
+                                <span className="hidden sm:inline">Suspend</span>
+                              </Button>
+                            )}
+                          </div>
                         )}
                       </TableCell>
                     </TableRow>
@@ -522,6 +692,119 @@ export default function AdminUsersPage() {
                   <UserCog className="size-4" aria-hidden="true" />
                 )}
                 Update role
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        ) : null}
+      </Dialog>
+
+      {/* Suspend with reason */}
+      <Dialog
+        open={Boolean(suspendTarget)}
+        onOpenChange={(open) => {
+          if (!open && !suspendUser.isPending) {
+            setSuspendTarget(null);
+            resetSuspendForm({ reason: "" });
+          }
+        }}
+      >
+        {suspendTarget ? (
+          <DialogContent>
+            <form onSubmit={handleSubmit(onSuspendSubmit)} noValidate>
+              <DialogHeader>
+                <DialogTitle>Suspend this account?</DialogTitle>
+                <DialogDescription>
+                  Suspending{" "}
+                  <span className="font-medium text-foreground">
+                    {suspendTarget.name} ({suspendTarget.email})
+                  </span>{" "}
+                  blocks sign-in and protected API access immediately,
+                  including for already-issued sessions. Doctor profiles,
+                  appointments, and payment records are not deleted or
+                  cancelled — profile visibility is managed separately in
+                  Doctor Management.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="mt-4">
+                <Label htmlFor="suspend-reason">Reason *</Label>
+                <Textarea
+                  id="suspend-reason"
+                  rows={4}
+                  maxLength={500}
+                  placeholder="Why is this account being suspended?"
+                  className="mt-1.5"
+                  aria-invalid={Boolean(suspendErrors.reason)}
+                  disabled={suspendUser.isPending}
+                  {...register("reason")}
+                />
+                {suspendErrors.reason ? (
+                  <p role="alert" className="mt-1.5 text-sm text-destructive">
+                    {suspendErrors.reason.message}
+                  </p>
+                ) : null}
+              </div>
+              <DialogFooter className="mt-5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={suspendUser.isPending}
+                  onClick={() => setSuspendTarget(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant="destructive"
+                  disabled={suspendUser.isPending || suspendSubmitting}
+                >
+                  {suspendUser.isPending ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <ShieldOff className="size-4" aria-hidden="true" />
+                  )}
+                  Suspend account
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        ) : null}
+      </Dialog>
+
+      {/* Reactivate confirmation */}
+      <Dialog
+        open={Boolean(reactivateTarget)}
+        onOpenChange={(open) => !open && !reactivateUser.isPending && setReactivateTarget(null)}
+      >
+        {reactivateTarget ? (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Reactivate this account?</DialogTitle>
+              <DialogDescription>
+                Reactivating{" "}
+                <span className="font-medium text-foreground">
+                  {reactivateTarget.name} ({reactivateTarget.email})
+                </span>{" "}
+                restores sign-in and protected API access. It does not change
+                any doctor verification status — profile visibility is managed
+                separately in Doctor Management.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={reactivateUser.isPending}
+                onClick={() => setReactivateTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="button" disabled={reactivateUser.isPending} onClick={handleReactivate}>
+                {reactivateUser.isPending ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <ShieldCheck className="size-4" aria-hidden="true" />
+                )}
+                Reactivate account
               </Button>
             </DialogFooter>
           </DialogContent>
