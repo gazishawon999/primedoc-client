@@ -9,8 +9,14 @@ import { authClient } from "./auth-client";
 // GET /api/auth/token. JWTs live only in memory (module scope) — never in
 // web storage — and are refreshed one request ahead of expiry / on a 401.
 
+// NEXT_PUBLIC_API_URL is the backend ORIGIN (the Better Auth client in
+// auth-client.js appends /api/auth itself). Axios hooks call paths
+// without the /api prefix, so normalize the base to end in /api here.
+const apiOrigin = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
+const apiBaseURL = apiOrigin && !apiOrigin.endsWith("/api") ? `${apiOrigin}/api` : apiOrigin;
+
 const api = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL,
+  baseURL: apiBaseURL,
   withCredentials: true,
 });
 
