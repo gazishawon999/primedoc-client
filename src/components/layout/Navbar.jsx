@@ -16,6 +16,7 @@ const NAV_LINKS = [
   { label: "Home", href: "/", match: "exact" },
   { label: "Doctors", href: "/doctors", match: "prefix" },
   { label: "Departments", href: "/#departments", match: "none" },
+  { label: "AI Assistant", href: "/ai-assistant", match: "prefix" },
   { label: "About", href: "/about", match: "prefix" },
   { label: "Contact", href: "/contact", match: "prefix" },
 ];
