@@ -4,6 +4,7 @@ import {
   CreditCard,
   LayoutDashboard,
   ListChecks,
+  ReceiptText,
   Stethoscope,
   Users,
 } from "lucide-react";
@@ -26,5 +27,6 @@ export const DASHBOARD_NAV = {
     { label: "Overview", href: "/dashboard/admin", icon: LayoutDashboard, exact: true },
     { label: "Doctors", href: "/dashboard/admin/doctors", icon: Stethoscope },
     { label: "Users", href: "/dashboard/admin/users", icon: Users },
+    { label: "Transactions", href: "/dashboard/admin/transactions", icon: ReceiptText },
   ],
 };

@@ -13,6 +13,7 @@ export const adminKeys = {
   stats: ["admin", "stats"],
   doctors: (params) => ["admin", "doctors", params],
   users: (params) => ["admin", "users", params],
+  payments: (params) => ["admin", "payments", params],
 };
 
 function noRetryOnClientError(failureCount, error) {
@@ -210,5 +211,36 @@ export function useReactivateUser() {
         queryClient.invalidateQueries({ queryKey: adminKeys.all });
       }
     },
+  });
+}
+
+// --- Transaction audit (read-only) -------------------------------------------
+
+function normalizeAdminPaymentParams(params = {}) {
+  const normalized = {
+    page: params.page ?? 1,
+    limit: params.limit ?? 10,
+  };
+  if (params.status) normalized.status = params.status;
+  if (params.from) normalized.from = params.from;
+  if (params.to) normalized.to = params.to;
+  if (params.search?.trim()) normalized.search = params.search.trim();
+  if (params.sort) normalized.sort = params.sort;
+  return normalized;
+}
+
+async function fetchAdminPayments(params) {
+  const { data } = await api.get("/admin/payments", { params });
+  return data;
+}
+
+export function useAdminPayments(params = {}, options = {}) {
+  const normalized = normalizeAdminPaymentParams(params);
+  return useQuery({
+    queryKey: adminKeys.payments(normalized),
+    queryFn: () => fetchAdminPayments(normalized),
+    placeholderData: (previous) => previous,
+    enabled: options.enabled !== false,
+    retry: noRetryOnClientError,
   });
 }
