@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { LogOut, Menu, Stethoscope, X } from "lucide-react";
 import Container from "./Container";
 import { authClient } from "@/lib/auth-client";
+import { useAiChat } from "@/components/ai/AiChatWidget";
 import { getRoleHomePath } from "@/lib/roles";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -75,6 +76,7 @@ export default function Navbar() {
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const { data: session, isPending } = authClient.useSession();
+  const { openChat, isOpen: isChatOpen } = useAiChat();
   const user = session?.user;
 
   const isActive = (link) => {
@@ -104,21 +106,39 @@ export default function Navbar() {
           <Logo />
 
           <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
-            {NAV_LINKS.map((link) => (
-              <Link
-                key={link.label}
-                href={link.href}
-                aria-current={isActive(link) ? "page" : undefined}
-                className={cn(
-                  "rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                  isActive(link)
-                    ? "text-primary"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {link.label}
-              </Link>
-            ))}
+            {NAV_LINKS.map((link) =>
+              link.label === "AI Assistant" ? (
+                <button
+                  key={link.label}
+                  type="button"
+                  onClick={openChat}
+                  aria-expanded={isChatOpen}
+                  aria-current={pathname === link.href ? "page" : undefined}
+                  className={cn(
+                    "rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                    isChatOpen || pathname === link.href
+                      ? "text-primary"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {link.label}
+                </button>
+              ) : (
+                <Link
+                  key={link.label}
+                  href={link.href}
+                  aria-current={isActive(link) ? "page" : undefined}
+                  className={cn(
+                    "rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                    isActive(link)
+                      ? "text-primary"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {link.label}
+                </Link>
+              ),
+            )}
           </nav>
 
           <div className="hidden items-center gap-2 md:flex">
@@ -173,22 +193,43 @@ export default function Navbar() {
         <div id="mobile-nav" className="border-t md:hidden">
           <Container className="py-4">
             <nav aria-label="Mobile" className="flex flex-col gap-1">
-              {NAV_LINKS.map((link) => (
-                <Link
-                  key={link.label}
-                  href={link.href}
-                  onClick={() => setOpen(false)}
-                  aria-current={isActive(link) ? "page" : undefined}
-                  className={cn(
-                    "rounded-md px-3 py-2.5 text-base font-medium transition-colors",
-                    isActive(link)
-                      ? "bg-accent text-primary"
-                      : "text-foreground hover:bg-accent",
-                  )}
-                >
-                  {link.label}
-                </Link>
-              ))}
+              {NAV_LINKS.map((link) =>
+                link.label === "AI Assistant" ? (
+                  <button
+                    key={link.label}
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      openChat();
+                    }}
+                    aria-expanded={isChatOpen}
+                    aria-current={pathname === link.href ? "page" : undefined}
+                    className={cn(
+                      "rounded-md px-3 py-2.5 text-left text-base font-medium transition-colors",
+                      isChatOpen || pathname === link.href
+                        ? "bg-accent text-primary"
+                        : "text-foreground hover:bg-accent",
+                    )}
+                  >
+                    {link.label}
+                  </button>
+                ) : (
+                  <Link
+                    key={link.label}
+                    href={link.href}
+                    onClick={() => setOpen(false)}
+                    aria-current={isActive(link) ? "page" : undefined}
+                    className={cn(
+                      "rounded-md px-3 py-2.5 text-base font-medium transition-colors",
+                      isActive(link)
+                        ? "bg-accent text-primary"
+                        : "text-foreground hover:bg-accent",
+                    )}
+                  >
+                    {link.label}
+                  </Link>
+                ),
+              )}
               <div className="mt-3 border-t pt-4">
                 {isPending ? (
                   <div aria-hidden="true" className="h-11 animate-pulse rounded-lg bg-muted" />

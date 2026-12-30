@@ -3,6 +3,7 @@ import "./globals.css";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import Providers from "@/components/providers/Providers";
+import { AiChatProvider } from "@/components/ai/AiChatWidget";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -31,9 +32,11 @@ export default function RootLayout({ children }) {
     >
       <body className="flex min-h-full flex-col">
         <Providers>
-          <Navbar />
-          <main className="flex-1">{children}</main>
-          <Footer />
+          <AiChatProvider>
+            <Navbar />
+            <main className="flex-1">{children}</main>
+            <Footer />
+          </AiChatProvider>
         </Providers>
       </body>
     </html>
