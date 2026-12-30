@@ -6,9 +6,12 @@ import {
   AlertTriangle,
   ArrowRight,
   BadgeCheck,
+  Banknote,
   BarChart3,
   Briefcase,
   Building2,
+  CalendarCheck2,
+  CalendarRange,
   Clock,
   FilePlus2,
   GraduationCap,
@@ -21,9 +24,19 @@ import {
   Video,
   Wallet,
 } from "lucide-react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import DoctorProfileForm from "./DoctorProfileForm";
 import Reveal from "@/components/shared/Reveal";
 import { useOwnDoctorProfile } from "@/hooks/useOperatorProfile";
+import { useOperatorAnalytics } from "@/hooks/useOperatorAnalytics";
 import {
   formatBDTFee,
   formatDepartmentName,
@@ -67,13 +80,28 @@ const NEXT_FEATURES = [
     description:
       "See upcoming patients in your queue and update consultation progress from each appointment.",
   },
-  {
-    icon: BarChart3,
-    title: "Analytics & earnings",
-    description:
-      "Track appointment volume and revenue generated through PrimeDoc in a later phase.",
-  },
 ];
+
+const CHART_TOOLTIP_STYLE = {
+  backgroundColor: "hsl(var(--card))",
+  border: "1px solid hsl(var(--border))",
+  borderRadius: "12px",
+  color: "hsl(var(--foreground))",
+  fontSize: "12px",
+};
+
+function AnalyticsCard({ icon: Icon, label, value, subtext, valueClassName }) {
+  return (
+    <div className="rounded-2xl border bg-card p-5">
+      <span className="flex size-10 items-center justify-center rounded-xl bg-accent text-primary">
+        <Icon className="size-5" aria-hidden="true" />
+      </span>
+      <p className="mt-4 text-sm font-medium text-muted-foreground">{label}</p>
+      <p className={cn("mt-1 text-3xl font-bold tracking-tight", valueClassName)}>{value}</p>
+      {subtext ? <p className="mt-1 text-xs text-muted-foreground">{subtext}</p> : null}
+    </div>
+  );
+}
 
 function getInitials(name) {
   return (
@@ -105,6 +133,14 @@ export default function OperatorOverview() {
   const [showForm, setShowForm] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const { data, isLoading, isError, error, refetch } = useOwnDoctorProfile();
+  const {
+    data: analyticsData,
+    isLoading: analyticsLoading,
+    isError: analyticsIsError,
+    error: analyticsError,
+    refetch: refetchAnalytics,
+  } = useOperatorAnalytics({ enabled: Boolean(data?.data) });
+  const analytics = analyticsData?.data ?? null;
 
   const statusCode = error?.response?.status;
   const hasNoProfile = isError && statusCode === 404;
@@ -323,6 +359,145 @@ export default function OperatorOverview() {
               ) : null}
             </div>
           </Reveal>
+
+          <section aria-labelledby="operator-analytics-heading" className="mt-8">
+            <div className="flex items-center gap-3">
+              <span className="flex size-10 items-center justify-center rounded-xl bg-accent text-primary">
+                <BarChart3 className="size-5" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 id="operator-analytics-heading" className="text-xl font-semibold">
+                  Analytics &amp; earnings
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  Totals from your own appointments and validated payments.
+                </p>
+              </div>
+            </div>
+
+            {analyticsLoading ? (
+              <div aria-busy="true" className="mt-6">
+                <span className="sr-only">Loading analytics…</span>
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                  {Array.from({ length: 4 }).map((_, index) => (
+                    <Skeleton key={index} className="h-36 rounded-2xl" />
+                  ))}
+                </div>
+                <Skeleton className="mt-4 h-64 rounded-2xl" />
+              </div>
+            ) : analyticsIsError ? (
+              <div
+                role="alert"
+                className="mt-6 rounded-2xl border border-destructive/30 bg-destructive/5 p-6 text-center"
+              >
+                <AlertTriangle className="mx-auto size-8 text-destructive" aria-hidden="true" />
+                <h3 className="mt-3 font-semibold">Could not load analytics</h3>
+                <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
+                  {analyticsError?.response?.data?.message ||
+                    "We could not load your analytics right now. Please try again."}
+                </p>
+                <Button variant="outline" className="mt-4" onClick={() => refetchAnalytics()}>
+                  <RotateCcw className="size-4" aria-hidden="true" />
+                  Retry
+                </Button>
+              </div>
+            ) : analytics ? (
+              <>
+                <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                  <AnalyticsCard
+                    icon={CalendarRange}
+                    label="Total appointments"
+                    value={analytics.totalAppointments}
+                    subtext="Across all statuses"
+                  />
+                  <AnalyticsCard
+                    icon={CalendarCheck2}
+                    label="Active appointments"
+                    value={analytics.activeAppointments}
+                    subtext="Confirmed + in progress"
+                  />
+                  <AnalyticsCard
+                    icon={Banknote}
+                    label="Validated revenue"
+                    value={formatBDTFee(analytics.validatedRevenueBDT)}
+                    subtext={`${analytics.validatedPaymentsCount} validated payment${analytics.validatedPaymentsCount === 1 ? "" : "s"}`}
+                  />
+                  <AnalyticsCard
+                    icon={Star}
+                    label="Average rating"
+                    value={
+                      analytics.ratingCount > 0
+                        ? analytics.averageRating.toFixed(1)
+                        : "No ratings yet"
+                    }
+                    valueClassName={analytics.ratingCount > 0 ? undefined : "text-xl"}
+                    subtext={
+                      analytics.ratingCount > 0
+                        ? `From ${analytics.ratingCount} review${analytics.ratingCount === 1 ? "" : "s"}`
+                        : "Ratings appear here once patients review you"
+                    }
+                  />
+                </div>
+
+                <div className="mt-4 rounded-2xl border bg-card p-5 sm:p-6">
+                  <h3 className="font-semibold">Monthly appointment volume</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Appointments by consultation month.
+                  </p>
+                  {analytics.monthlyAppointmentVolume?.length ? (
+                    <div
+                      className="mt-4 h-64"
+                      role="img"
+                      aria-label={`Monthly appointment volume: ${analytics.monthlyAppointmentVolume
+                        .map((row) => `${row.month}: ${row.count}`)
+                        .join(", ")}`}
+                    >
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart
+                          data={analytics.monthlyAppointmentVolume}
+                          margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                          <XAxis
+                            dataKey="month"
+                            tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+                            axisLine={false}
+                            tickLine={false}
+                          />
+                          <YAxis
+                            allowDecimals={false}
+                            tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+                            axisLine={false}
+                            tickLine={false}
+                          />
+                          <Tooltip
+                            contentStyle={CHART_TOOLTIP_STYLE}
+                            cursor={{ fill: "hsl(var(--muted))", opacity: 0.5 }}
+                            formatter={(value) => [
+                              `${value} appointment${value === 1 ? "" : "s"}`,
+                              "Appointments",
+                            ]}
+                          />
+                          <Bar
+                            dataKey="count"
+                            name="Appointments"
+                            fill="#0d9488"
+                            radius={[8, 8, 0, 0]}
+                            barSize={36}
+                            isAnimationActive={false}
+                          />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  ) : (
+                    <div className="mt-4 rounded-xl border border-dashed bg-muted/40 px-4 py-10 text-center text-sm text-muted-foreground">
+                      No appointment volume yet — monthly counts will appear here once patients book.
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : null}
+          </section>
         </>
       )}
 
