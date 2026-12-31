@@ -150,3 +150,141 @@ export function useDeleteSlot() {
     },
   });
 }
+
+// --- Own verification documents (private license / certificate) ------------
+// Authenticated operator endpoints (JWT interceptor applies; no skipAuth).
+// Metadata only is returned by the API - never binary data or public URLs.
+// Uploads send the raw File bytes with the matching Content-Type; NEVER
+// FormData. Downloads go through the Axios client as Blobs.
+
+export const operatorDocumentKeys = {
+  own: ["doctors", "my-profile", "documents"],
+};
+
+function invalidateDocumentQueries(queryClient) {
+  queryClient.invalidateQueries({ queryKey: operatorDocumentKeys.own });
+}
+
+function handleDocumentWriteError(queryClient, error) {
+  if (error?.response?.status === 409) {
+    // The profile may have been verified/suspended while this page was open;
+    // refresh both the documents and the profile status.
+    invalidateDocumentQueries(queryClient);
+    queryClient.invalidateQueries({ queryKey: doctorProfileKeys.own });
+  }
+}
+
+async function fetchOwnDocuments() {
+  const { data } = await api.get("/doctors/my-profile/documents");
+  return data;
+}
+
+async function uploadOwnDocument({ kind, file }) {
+  const { data } = await api.post(
+    `/doctors/my-profile/documents/${kind}`,
+    file,
+    {
+      headers: { "Content-Type": file.type },
+    },
+  );
+  return data;
+}
+
+async function deleteOwnDocument({ kind }) {
+  const { data } = await api.delete(`/doctors/my-profile/documents/${kind}`);
+  return data;
+}
+
+function parseContentDispositionFilename(header) {
+  if (typeof header !== "string") return null;
+  const match = header.match(/filename="([^"]+)"/i);
+  return match ? match[1] : null;
+}
+
+async function parseBlobErrorMessage(blob) {
+  if (!(blob instanceof Blob)) return null;
+  try {
+    const text = await blob.text();
+    const parsed = JSON.parse(text);
+    return typeof parsed?.message === "string" ? parsed.message : null;
+  } catch {
+    return null;
+  }
+}
+
+async function downloadOwnDocument({ kind }) {
+  let response;
+  try {
+    response = await api.get(`/doctors/my-profile/documents/${kind}`, {
+      responseType: "blob",
+    });
+  } catch (error) {
+    // With responseType "blob", JSON error bodies arrive as a Blob. Normalise
+    // them so callers can map the HTTP status/message like any other error.
+    const errorBlob = error?.response?.data;
+    if (errorBlob instanceof Blob) {
+      const message = await parseBlobErrorMessage(errorBlob);
+      const status = error.response?.status;
+      const normalized = new Error(message || "Could not download the document");
+      normalized.status = status;
+      normalized.response = { status, data: message ? { message } : {} };
+      throw normalized;
+    }
+    throw error;
+  }
+
+  const headerType = response.headers?.["content-type"] || "application/octet-stream";
+  const blob =
+    response.data instanceof Blob
+      ? response.data
+      : new Blob([response.data], { type: headerType });
+  return {
+    kind,
+    blob,
+    contentType: blob.type || headerType,
+    filename:
+      parseContentDispositionFilename(response.headers?.["content-disposition"]) ||
+      `doctor-${kind}`,
+  };
+}
+
+export function useOwnDocuments(options = {}) {
+  return useQuery({
+    queryKey: operatorDocumentKeys.own,
+    queryFn: fetchOwnDocuments,
+    enabled: options.enabled !== false,
+    retry: noRetryOnClientError,
+  });
+}
+
+export function useUploadOwnDocument() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: uploadOwnDocument,
+    onSuccess: () => {
+      invalidateDocumentQueries(queryClient);
+    },
+    onError: (error) => {
+      handleDocumentWriteError(queryClient, error);
+    },
+  });
+}
+
+export function useDeleteOwnDocument() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteOwnDocument,
+    onSuccess: () => {
+      invalidateDocumentQueries(queryClient);
+    },
+    onError: (error) => {
+      handleDocumentWriteError(queryClient, error);
+    },
+  });
+}
+
+export function useDownloadOwnDocument() {
+  return useMutation({
+    mutationFn: downloadOwnDocument,
+  });
+}

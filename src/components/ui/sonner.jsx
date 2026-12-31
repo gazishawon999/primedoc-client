@@ -41,6 +41,10 @@ const Toaster = ({
       toastOptions={{
         classNames: {
           toast: "cn-toast",
+          success: "border-emerald-500/30",
+          error: "border-destructive/40",
+          warning: "border-amber-500/30",
+          info: "border-primary/30",
         },
       }}
       {...props}

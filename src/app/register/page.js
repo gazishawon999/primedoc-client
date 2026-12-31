@@ -5,12 +5,15 @@ import RegisterForm from "@/components/auth/RegisterForm";
 export const metadata = {
   title: "Get Started",
   description:
-    "Create your PrimeDoc patient account to find specialists and book appointments.",
+    "Create a PrimeDoc patient or Doctor / Operator account to book appointments or offer care.",
 };
 
 function RegisterFallback() {
   return (
-    <AuthLayout title="Create your account" description="Join PrimeDoc as a patient.">
+    <AuthLayout
+      title="Create your account"
+      description="Join PrimeDoc as a patient or a Doctor / Operator."
+    >
       <div className="space-y-4" aria-label="Loading registration form">
         <div className="h-11 animate-pulse rounded-lg bg-muted" />
         <div className="h-11 animate-pulse rounded-lg bg-muted" />

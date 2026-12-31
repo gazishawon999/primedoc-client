@@ -1,38 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { LogOut } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import {
+  consumeLogoutToast,
+  flashLogoutToast,
+  navigateHomeAfterSignOut,
+} from "@/lib/logout";
 import { ROLE_LABELS } from "@/lib/roles";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import UserAvatar from "@/components/shared/UserAvatar";
 import { DASHBOARD_NAV } from "./dashboard-config";
 import { cn } from "@/lib/utils";
-
-function getInitials(user) {
-  const source = user?.name || user?.email || "?";
-  return (
-    source
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase())
-      .join("") || "?"
-  );
-}
 
 function UserIdentity({ user, compact = false }) {
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <span
-        aria-hidden="true"
-        className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
-      >
-        {getInitials(user)}
-      </span>
+      <UserAvatar user={user} className="size-10" />
       <span className="min-w-0">
         <span className="block truncate text-sm leading-tight font-semibold">
           {user.name || user.email}
@@ -52,9 +41,13 @@ function UserIdentity({ user, compact = false }) {
 
 export default function DashboardShell({ user, children }) {
   const pathname = usePathname();
-  const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
   const links = DASHBOARD_NAV[user.role] || [];
+
+  useEffect(() => {
+    const message = consumeLogoutToast();
+    if (message) toast.success(message);
+  }, []);
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -64,9 +57,8 @@ export default function DashboardShell({ user, children }) {
       toast.error(error.message || "Could not sign out. Please try again.");
       return;
     }
-    toast.success("Signed out of PrimeDoc");
-    router.push("/");
-    router.refresh();
+    flashLogoutToast();
+    navigateHomeAfterSignOut();
   };
 
   const isActive = (link) =>

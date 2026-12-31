@@ -250,6 +250,7 @@ export default function AdminTransactionsPage() {
             <Label htmlFor="admin-payment-status">Status</Label>
             <Select
               value={status || "all"}
+              items={STATUS_FILTER_OPTIONS}
               onValueChange={(value) => applyFilter(setStatus)(value === "all" ? "" : value)}
             >
               <SelectTrigger id="admin-payment-status" className="mt-1.5 h-11 w-48">
@@ -286,7 +287,7 @@ export default function AdminTransactionsPage() {
           </div>
           <div>
             <Label htmlFor="admin-payment-sort">Sort</Label>
-            <Select value={sort} onValueChange={applyFilter(setSort)}>
+            <Select value={sort} items={SORT_OPTIONS} onValueChange={applyFilter(setSort)}>
               <SelectTrigger id="admin-payment-sort" className="mt-1.5 h-11 w-44">
                 <SelectValue />
               </SelectTrigger>

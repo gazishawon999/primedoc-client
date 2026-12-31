@@ -25,12 +25,15 @@ import Reveal from "@/components/shared/Reveal";
 import { useDepartments } from "@/hooks/useDoctors";
 import {
   useAdminDoctors,
+  useAdminDoctorDocuments,
   useApproveDoctor,
   useReactivateDoctor,
   useRejectDoctor,
   useSuspendDoctor,
 } from "@/hooks/useAdmin";
 import { formatBDTFee, formatDepartmentName } from "@/lib/format";
+import { downloadAdminDoctorDocument } from "@/hooks/useAdmin";
+import { formatDocumentKind, formatDocumentSize, formatDocumentType, formatDocumentUploadedAt, triggerBlobDownload } from "@/lib/doctorDocuments";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -392,8 +395,53 @@ export default function AdminDoctorsPage() {
     );
   };
 
+  const {
+    data: adminDocsData,
+    isLoading: adminDocsLoading,
+    isError: adminDocsError,
+    refetch: refetchAdminDocs,
+  } = useAdminDoctorDocuments(detailDoctor?.id);
+  const adminDocs = Array.isArray(adminDocsData?.data) ? adminDocsData.data : [];
   const meta = detailDoctor?.verificationMeta;
   const history = detailDoctor?.verificationHistory || [];
+  const [docDownloadPending, setDocDownloadPending] = useState(false);
+
+  const handleDocDownload = async (kind, mode = "download") => {
+    if (!detailDoctor || docDownloadPending) return;
+    setDocDownloadPending(true);
+    try {
+      const result = await downloadAdminDoctorDocument({
+        doctorId: detailDoctor.id,
+        kind,
+      });
+      if (mode === "download") {
+        triggerBlobDownload(result.blob, result.filename);
+        toast.success(`${formatDocumentKind(kind)} downloaded`);
+      } else {
+        const objectUrl = URL.createObjectURL(result.blob);
+        const viewWindow = window.open(objectUrl, "_blank", "noopener");
+        if (!viewWindow) {
+          // Fallback if popups are blocked: download the file instead.
+          triggerBlobDownload(result.blob, result.filename);
+          toast.success(`${formatDocumentKind(kind)} downloaded`);
+        }
+        setDocDownloadPending(false);
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 5000);
+        toast.success(`${formatDocumentKind(kind)} opened`);
+      }
+    } catch (downloadError) {
+      const status = downloadError?.response?.status;
+      let message =
+        status === 404
+          ? "Document not found."
+          : status === 403
+            ? "You do not have permission to view this document."
+            : "Could not download this document. Please try again.";
+      toast.error(message);
+    } finally {
+      setDocDownloadPending(false);
+    }
+  };
 
   return (
     <div>
@@ -430,6 +478,7 @@ export default function AdminDoctorsPage() {
             <Label htmlFor="admin-doctor-status">Status</Label>
             <Select
               value={status || "all"}
+              items={STATUS_OPTIONS}
               onValueChange={(value) => applyFilter(setStatus)(value === "all" ? "" : value)}
             >
               <SelectTrigger id="admin-doctor-status" className="mt-1.5 h-11 w-44">
@@ -448,6 +497,7 @@ export default function AdminDoctorsPage() {
             <Label htmlFor="admin-doctor-department">Department</Label>
             <Select
               value={department || "all"}
+              items={[{ value: "all", label: "All departments" }, ...departments.map((dept) => ({ value: dept.slug, label: dept.name }))]}
               onValueChange={(value) => applyFilter(setDepartment)(value === "all" ? "" : value)}
               disabled={departmentsLoading}
             >
@@ -476,7 +526,7 @@ export default function AdminDoctorsPage() {
           </div>
           <div>
             <Label htmlFor="admin-doctor-sort">Sort</Label>
-            <Select value={sort} onValueChange={applyFilter(setSort)}>
+            <Select value={sort} items={SORT_OPTIONS} onValueChange={applyFilter(setSort)}>
               <SelectTrigger id="admin-doctor-sort" className="mt-1.5 h-11 w-44">
                 <SelectValue />
               </SelectTrigger>
@@ -728,6 +778,71 @@ export default function AdminDoctorsPage() {
                   </ul>
                 </div>
               ) : null}
+
+              <div>
+                <h3 className="font-semibold">License &amp; Certificates</h3>
+                {adminDocsLoading ? (
+                  <div className="mt-2 rounded-xl bg-muted/50 h-20" />
+                ) : adminDocsError ? (
+                  <div className="mt-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-center text-sm text-destructive">
+                    Could not load documents.
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="ml-2"
+                      onClick={() => refetchAdminDocs()}
+                    >
+                      Retry
+                    </Button>
+                  </div>
+                ) : adminDocs.length === 0 ? (
+                  <p className="mt-2 rounded-xl border border-dashed bg-muted/30 px-3 py-3 text-sm text-muted-foreground">
+                    Not provided
+                  </p>
+                ) : (
+                  <div className="mt-2 grid gap-2">
+                    {adminDocs.map((doc) => (
+                      <div
+                        key={doc.kind}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/50 p-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium">
+                            {formatDocumentKind(doc.kind)}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {formatDocumentType(doc.contentType)} ·{" "}
+                            {formatDocumentSize(doc.size)} · Uploaded{" "}
+                            {formatDocumentUploadedAt(doc.uploadedAt)}
+                          </p>
+                        </div>
+                        <div className="flex gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={docDownloadPending}
+                            onClick={() => handleDocDownload(doc.kind)}
+                          >
+                            View
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={docDownloadPending}
+                            onClick={() => handleDocDownload(doc.kind, "download")}
+                          >
+                            Download
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
             </div>
 
             <DialogFooter className="mt-4">{renderActions(detailDoctor, { showDetails: false })}</DialogFooter>
@@ -838,3 +953,8 @@ export default function AdminDoctorsPage() {
     </div>
   );
 }
+
+
+
+
+

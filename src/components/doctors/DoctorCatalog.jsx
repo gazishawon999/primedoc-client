@@ -286,6 +286,7 @@ export default function DoctorCatalog() {
                 <Label htmlFor="doctor-department">Department</Label>
                 <Select
                   value={urlState.department || "all"}
+                  items={[{ value: "all", label: "All departments" }, ...departments.map((department) => ({ value: department.slug, label: department.name }))]}
                   onValueChange={(value) =>
                     pushState({ ...urlState, department: value === "all" ? "" : value, page: 1 })
                   }
@@ -366,6 +367,7 @@ export default function DoctorCatalog() {
                 <Label htmlFor="doctor-sort">Sort by</Label>
                 <Select
                   value={urlState.sort}
+                  items={SORT_OPTIONS}
                   onValueChange={(value) => pushState({ ...urlState, sort: value, page: 1 })}
                 >
                   <SelectTrigger id="doctor-sort" className="mt-1.5 h-11 w-full">

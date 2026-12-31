@@ -1,15 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { toast } from "sonner";
-import { LogOut, Menu, Stethoscope, X } from "lucide-react";
+import { useTheme } from "next-themes";
+import {
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Moon,
+  Stethoscope,
+  Sun,
+  UserRound,
+  X,
+} from "lucide-react";
 import Container from "./Container";
+import AccountMenu, {
+  AccountIdentity,
+  getAccountNavigation,
+} from "./AccountMenu";
 import { authClient } from "@/lib/auth-client";
+import {
+  consumeLogoutToast,
+  flashLogoutToast,
+  navigateHomeAfterSignOut,
+} from "@/lib/logout";
 import { useAiChat } from "@/components/ai/AiChatWidget";
-import { getRoleHomePath } from "@/lib/roles";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +38,9 @@ const NAV_LINKS = [
   { label: "About", href: "/about", match: "prefix" },
   { label: "Contact", href: "/contact", match: "prefix" },
 ];
+
+const MOBILE_ACCOUNT_LINK_CLASS =
+  "inline-flex items-center gap-2 rounded-md px-3 py-2.5 text-base font-medium transition-colors";
 
 function Logo() {
   return (
@@ -35,55 +55,36 @@ function Logo() {
   );
 }
 
-function getInitials(user) {
-  const source = user?.name || user?.email || "?";
-  return source
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("") || "?";
-}
-
-function UserChip({ user }) {
-  return (
-    <Link
-      href={getRoleHomePath(user.role) || "/"}
-      aria-label="Open your dashboard"
-      className="flex min-w-0 items-center gap-2.5 rounded-full transition-opacity hover:opacity-80"
-    >
-      <span
-        aria-hidden="true"
-        className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
-      >
-        {getInitials(user)}
-      </span>
-      <span className="hidden min-w-0 lg:block">
-        <span className="block max-w-36 truncate text-sm leading-tight font-medium">
-          {user.name || user.email}
-        </span>
-        <Badge variant="secondary" className="mt-0.5 capitalize">
-          {user.role || "patient"}
-        </Badge>
-      </span>
-    </Link>
-  );
-}
-
 export default function Navbar() {
   const pathname = usePathname();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const { resolvedTheme, setTheme } = useTheme();
+
+  const toggleTheme = () => {
+    setTheme(resolvedTheme === "dark" ? "light" : "dark");
+  };
+
   const { data: session, isPending } = authClient.useSession();
   const { openChat, isOpen: isChatOpen } = useAiChat();
   const user = session?.user;
+  const accountNav = user ? getAccountNavigation(user) : null;
 
   const isActive = (link) => {
     if (link.match === "exact") return pathname === link.href;
     if (link.match === "prefix") return pathname.startsWith(link.href);
     return false;
   };
+
+  const isAccountLinkActive = (href) =>
+    !href.includes("#") && pathname === href;
+
+  // After a full-page sign-out navigation back to "/", show the confirmation
+  // toast once the home page mounts.
+  useEffect(() => {
+    const message = consumeLogoutToast();
+    if (message) toast.success(message);
+  }, []);
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -94,9 +95,8 @@ export default function Navbar() {
       toast.error(error.message || "Could not sign out. Please try again.");
       return;
     }
-    toast.success("Signed out of PrimeDoc");
-    router.push("/");
-    router.refresh();
+    flashLogoutToast();
+    navigateHomeAfterSignOut();
   };
 
   return (
@@ -142,24 +142,29 @@ export default function Navbar() {
           </nav>
 
           <div className="hidden items-center gap-2 md:flex">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              className="inline-flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              {resolvedTheme === "dark" ? (
+                <Sun className="size-5" aria-hidden="true" />
+              ) : (
+                <Moon className="size-5" aria-hidden="true" />
+              )}
+            </button>
             {isPending ? (
               <>
                 <span className="sr-only">Loading your account…</span>
                 <div aria-hidden="true" className="h-9 w-40 animate-pulse rounded-lg bg-muted" />
               </>
             ) : user ? (
-              <>
-                <UserChip user={user} />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleSignOut}
-                  disabled={signingOut}
-                >
-                  <LogOut className="size-4" aria-hidden="true" />
-                  {signingOut ? "Signing out…" : "Logout"}
-                </Button>
-              </>
+              <AccountMenu
+                user={user}
+                signingOut={signingOut}
+                onSignOut={handleSignOut}
+              />
             ) : (
               <>
                 <Link href="/login" className={cn(buttonVariants({ variant: "ghost" }))}>
@@ -230,15 +235,64 @@ export default function Navbar() {
                   </Link>
                 ),
               )}
+
               <div className="mt-3 border-t pt-4">
                 {isPending ? (
                   <div aria-hidden="true" className="h-11 animate-pulse rounded-lg bg-muted" />
                 ) : user ? (
-                  <div className="flex items-center gap-3">
-                    <UserChip user={user} />
+                  <div className="space-y-3">
+                    <div className="rounded-xl border bg-card p-3">
+                      <AccountIdentity user={user} />
+                    </div>
+                    <nav aria-label="Account" className="flex flex-col gap-1">
+                      {accountNav?.home ? (
+                        <Link
+                          href={accountNav.home}
+                          onClick={() => setOpen(false)}
+                          className={cn(
+                            MOBILE_ACCOUNT_LINK_CLASS,
+                            isAccountLinkActive(accountNav.home)
+                              ? "bg-accent text-primary"
+                              : "text-foreground hover:bg-accent",
+                          )}
+                        >
+                          <LayoutDashboard className="size-4 shrink-0" aria-hidden="true" />
+                          Dashboard
+                        </Link>
+                      ) : null}
+                      {accountNav?.roleLinks.map((link) => (
+                        <Link
+                          key={link.href}
+                          href={link.href}
+                          onClick={() => setOpen(false)}
+                          className={cn(
+                            MOBILE_ACCOUNT_LINK_CLASS,
+                            isAccountLinkActive(link.href)
+                              ? "bg-accent text-primary"
+                              : "text-foreground hover:bg-accent",
+                          )}
+                        >
+                          <link.icon className="size-4 shrink-0" aria-hidden="true" />
+                          {link.label}
+                        </Link>
+                      ))}
+                      <Link
+                        href="/profile"
+                        onClick={() => setOpen(false)}
+                        className={cn(
+                          MOBILE_ACCOUNT_LINK_CLASS,
+                          isAccountLinkActive("/profile")
+                            ? "bg-accent text-primary"
+                            : "text-foreground hover:bg-accent",
+                        )}
+                      >
+                        <UserRound className="size-4 shrink-0" aria-hidden="true" />
+                        Profile Settings
+                      </Link>
+                    </nav>
                     <Button
                       variant="outline"
-                      className="flex-1"
+                      className="w-full"
                       onClick={handleSignOut}
                       disabled={signingOut}
                     >

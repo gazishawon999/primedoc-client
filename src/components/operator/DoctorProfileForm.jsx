@@ -214,6 +214,7 @@ export default function DoctorProfileForm({ onCreated, onDuplicate }) {
         <Label htmlFor="profile-department">Department *</Label>
         <Select
           value={selectedDepartment || undefined}
+          items={departments.map((department) => ({ value: department.slug, label: department.name }))}
           onValueChange={(value) =>
             setValue("department", value, { shouldValidate: true, shouldDirty: true })
           }

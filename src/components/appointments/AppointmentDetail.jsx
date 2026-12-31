@@ -1,14 +1,17 @@
 "use client";
 
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
   Building2,
   CalendarClock,
   Clock,
+  Loader2,
   Pill,
   RotateCcw,
   SearchX,
+  Star,
   TriangleAlert,
   User,
   Video,
@@ -38,6 +41,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import api from "@/lib/api";
+import { triggerBlobDownload } from "@/lib/doctorDocuments";
+import { toast } from "sonner";
 
 const APPOINTMENT_ID_RE = /^[a-f\d]{24}$/i;
 
@@ -89,6 +95,214 @@ function formatPaidAt(paidAt) {
   const date = new Date(paidAt);
   if (Number.isNaN(date.getTime())) return null;
   return `${formatSlotDate(paidAt.slice(0, 10))} · ${formatSlotTime(paidAt.slice(11, 16))}`;
+}
+
+function DownloadReceiptButton({ appointmentId }) {
+  const [pending, setPending] = useState(false);
+  const handle = async () => {
+    if (pending) return;
+    setPending(true);
+    try {
+      const response = await api.get("/appointments/" + appointmentId + "/receipt", {
+        responseType: "blob",
+      });
+      const blob =
+        response.data instanceof Blob
+          ? response.data
+          : new Blob([response.data], { type: "text/plain; charset=utf-8" });
+      const disposition = response.headers?.["content-disposition"] || "";
+      const match = disposition.match(/filename="([^"]+)"/i);
+      const filename = match ? match[1] : "primedoc-receipt-" + appointmentId + ".txt";
+      triggerBlobDownload(blob, filename);
+      toast.success("Receipt downloaded");
+    } catch (err) {
+      const msg = err?.response?.data?.message || "Could not download receipt. Please try again.";
+      toast.error(msg);
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <Button type="button" variant="outline" size="sm" className="w-full" onClick={handle} disabled={pending}>
+      {pending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+      {pending ? "Downloading…" : "Download receipt"}
+    </Button>
+  );
+}
+
+function RatingSubmission({ appointmentId }) {
+  const [submitting, setSubmitting] = useState(false);
+  const [score, setScore] = useState(null);
+  const [comment, setComment] = useState("");
+  const [existingRating, setExistingRating] = useState(null);
+  const [loadingRating, setLoadingRating] = useState(true);
+  const [rated, setRated] = useState(false);
+  const [ratingFetchError, setRatingFetchError] = useState(null);
+
+  const fetchRating = useCallback(async () => {
+    setLoadingRating(true);
+    setRatingFetchError(null);
+    try {
+      const response = await api.get(`/appointments/${appointmentId}/rating`);
+      const rating = response?.data?.data ?? null;
+      if (rating) {
+        setExistingRating(rating);
+        setRated(true);
+        setScore(rating.score);
+        if (rating.comment) setComment(rating.comment);
+      } else {
+        setExistingRating(null);
+        setRated(false);
+      }
+    } catch (err) {
+      const status = err?.response?.status;
+      if (status === 404) {
+        setExistingRating(null);
+        setRated(false);
+      } else {
+        setRatingFetchError(err?.response?.data?.message || "Could not load rating. Please try again.");
+      }
+    } finally {
+      setLoadingRating(false);
+    }
+  }, [appointmentId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      await fetchRating();
+      if (cancelled) return;
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchRating]);
+
+  async function handleSubmit() {
+    if (submitting || score === null) return;
+    setSubmitting(true);
+    try {
+      await api.post(`/appointments/${appointmentId}/rating`, {
+        score,
+        comment: comment.trim() ? comment.trim() : undefined,
+      });
+      setRated(true);
+      setExistingRating({ score, comment: comment.trim() || null });
+      toast.success("Rating submitted");
+    } catch (err) {
+      const msg = err?.response?.data?.message || "Could not submit rating. Please try again.";
+      toast.error(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (loadingRating) {
+    return (
+      <div className="rounded-xl border border-dashed bg-muted/30 px-4 py-4 text-center">
+        <span className="sr-only">Loading rating…</span>
+        <div className="flex items-center justify-center gap-1">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="size-5 animate-pulse rounded-full bg-muted" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (ratingFetchError) {
+    return (
+      <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-4 text-center">
+        <TriangleAlert className="mx-auto size-5 text-destructive" aria-hidden="true" />
+        <p className="mt-2 text-sm font-medium text-destructive">{ratingFetchError}</p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mt-3"
+          disabled={loadingRating}
+          onClick={() => fetchRating()}
+        >
+          <RotateCcw className="size-4" aria-hidden="true" />
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
+  if (rated && existingRating) {
+    return (
+      <div className="rounded-xl border bg-muted/40 px-4 py-4">
+        <p className="text-xs font-medium text-muted-foreground">Your rating</p>
+        <div className="mt-1.5 flex items-center gap-1">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Star
+              key={i}
+              className={cn(
+                "size-4",
+                i < existingRating.score ? "fill-amber-400 text-amber-400" : "text-muted-foreground/30",
+              )}
+              aria-hidden="true"
+            />
+          ))}
+          <span className="ml-2 text-sm font-semibold">{existingRating.score}</span>
+        </div>
+        {existingRating.comment ? (
+          <p className="mt-2 text-sm text-muted-foreground">{existingRating.comment}</p>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-xl border bg-card px-4 py-4 space-y-3">
+      <p className="text-xs font-medium text-muted-foreground">Rate this visit</p>
+      <div className="flex items-center gap-1">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <button
+            key={i}
+            type="button"
+            disabled={submitting}
+            onClick={() => setScore(i + 1)}
+            className="rounded p-1 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={`Rate ${i + 1} star${i === 0 ? "" : "s"}`}
+          >
+            <Star
+              className={cn(
+                "size-5 transition-colors",
+                score !== null && i < score
+                  ? "fill-amber-400 text-amber-400"
+                  : "text-muted-foreground/40 hover:text-amber-400",
+              )}
+              aria-hidden="true"
+            />
+          </button>
+        ))}
+        {score !== null ? (
+          <span className="ml-2 text-sm font-semibold">{score} / 5</span>
+        ) : null}
+      </div>
+      <textarea
+        value={comment}
+        onChange={(e) => setComment(e.target.value)}
+        placeholder="Optional comment…"
+        maxLength={1000}
+        rows={3}
+        disabled={submitting}
+        className="w-full resize-none rounded-md border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+      />
+      <Button
+        type="button"
+        size="sm"
+        className="w-full"
+        onClick={handleSubmit}
+        disabled={submitting || score === null}
+      >
+        {submitting ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+        {submitting ? "Submitting…" : "Submit rating"}
+      </Button>
+    </div>
+  );
 }
 
 export default function AppointmentDetail({ appointmentId }) {
@@ -329,6 +543,12 @@ export default function AppointmentDetail({ appointmentId }) {
 
           <div className="mt-5 space-y-3">
             {showPay ? <PayNowButton appointmentId={appointment.id} label="Pay securely" /> : null}
+            {appointment.paymentStatus === "paid" ? (
+              <DownloadReceiptButton appointmentId={appointment.id} />
+            ) : null}
+            {appointment.status === "completed" && appointment.paymentStatus === "paid" ? (
+              <RatingSubmission appointmentId={appointment.id} />
+            ) : null}
             {showCancel ? (
               <CancelAppointmentButton
                 appointment={appointment}

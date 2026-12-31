@@ -14,6 +14,8 @@ export const adminKeys = {
   doctors: (params) => ["admin", "doctors", params],
   users: (params) => ["admin", "users", params],
   payments: (params) => ["admin", "payments", params],
+  doctorDocuments: (doctorId) => ["admin", "doctors", doctorId, "documents"],
+  departments: ["admin", "departments"],
 };
 
 function noRetryOnClientError(failureCount, error) {
@@ -239,6 +241,170 @@ export function useAdminPayments(params = {}, options = {}) {
   return useQuery({
     queryKey: adminKeys.payments(normalized),
     queryFn: () => fetchAdminPayments(normalized),
+    placeholderData: (previous) => previous,
+    enabled: options.enabled !== false,
+    retry: noRetryOnClientError,
+  });
+}
+// --- Admin doctor document review (private license / certificate) -----------
+
+async function fetchAdminDoctorDocuments(doctorId) {
+  const { data } = await api.get("/admin/doctors/" + doctorId + "/documents");
+  return data;
+}
+
+export function useAdminDoctorDocuments(doctorId, options = {}) {
+  return useQuery({
+    queryKey: adminKeys.doctorDocuments(doctorId),
+    queryFn: () => fetchAdminDoctorDocuments(doctorId),
+    enabled: options.enabled !== false && Boolean(doctorId),
+    retry: noRetryOnClientError,
+  });
+}
+
+function parseContentDispositionFilename(header) {
+  if (typeof header !== "string") return null;
+  const match = header.match(/filename="([^"]+)"/i);
+  return match ? match[1] : null;
+}
+
+async function parseBlobErrorMessage(blob) {
+  if (!(blob instanceof Blob)) return null;
+  try {
+    const text = await blob.text();
+    const parsed = JSON.parse(text);
+    return typeof parsed?.message === "string" ? parsed.message : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function downloadAdminDoctorDocument({ doctorId, kind }) {
+  let response;
+  try {
+    response = await api.get("/admin/doctors/" + doctorId + "/documents/" + kind, {
+      responseType: "blob",
+    });
+  } catch (error) {
+    const errorBlob = error?.response?.data;
+    if (errorBlob instanceof Blob) {
+      const message = await parseBlobErrorMessage(errorBlob);
+      const status = error.response?.status;
+      const normalized = new Error(message || "Could not download the document");
+      normalized.status = status;
+      normalized.response = { status, data: message ? { message } : {} };
+      throw normalized;
+    }
+    throw error;
+  }
+  const headerType = response.headers?.["content-type"] || "application/octet-stream";
+  const blob =
+    response.data instanceof Blob
+      ? response.data
+      : new Blob([response.data], { type: headerType });
+  return {
+    kind,
+    blob,
+    contentType: blob.type || headerType,
+    filename:
+      parseContentDispositionFilename(response.headers?.["content-disposition"]) ||
+      "doctor-" + kind,
+  };
+}
+// --- Admin department management ---------------------------------------------
+
+async function fetchAdminDepartments() {
+  const { data } = await api.get("/admin/departments");
+  return data;
+}
+
+export function useAdminDepartments(options = {}) {
+  return useQuery({
+    queryKey: adminKeys.departments,
+    queryFn: fetchAdminDepartments,
+    enabled: options.enabled !== false,
+    retry: noRetryOnClientError,
+  });
+}
+
+async function createAdminDepartment(payload) {
+  const { data } = await api.post("/admin/departments", payload);
+  return data;
+}
+
+async function updateAdminDepartment({ id, ...patch }) {
+  const { data } = await api.patch(`/admin/departments/${id}`, patch);
+  return data;
+}
+
+async function deleteAdminDepartment({ id }) {
+  const { data } = await api.delete(`/admin/departments/${id}`);
+  return data;
+}
+
+export function useCreateAdminDepartment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: createAdminDepartment,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: adminKeys.departments });
+      queryClient.invalidateQueries({ queryKey: ["departments"] });
+    },
+  });
+}
+
+export function useUpdateAdminDepartment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: updateAdminDepartment,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: adminKeys.departments });
+      queryClient.invalidateQueries({ queryKey: ["departments"] });
+    },
+  });
+}
+
+export function useDeleteAdminDepartment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteAdminDepartment,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: adminKeys.departments });
+      queryClient.invalidateQueries({ queryKey: ["departments"] });
+    },
+  });
+}
+// --- Admin global appointment audit (read-only) ------------------------------
+
+export const adminAppointmentKeys = {
+  list: (params) => ["admin", "appointments", params],
+};
+
+function normalizeAdminAppointmentParams(params = {}) {
+  const normalized = {
+    page: params.page ?? 1,
+    limit: params.limit ?? 10,
+    sort: params.sort || "createdAt_desc",
+  };
+  for (const key of ["status", "paymentStatus", "from", "to", "search", "doctor", "patient"]) {
+    const value = params[key];
+    if (value !== undefined && value !== null && String(value).trim() !== "") {
+      normalized[key] = typeof value === "string" ? value.trim() : value;
+    }
+  }
+  return normalized;
+}
+
+async function fetchAdminAppointments(params) {
+  const { data } = await api.get("/admin/appointments", { params });
+  return data;
+}
+
+export function useAdminAppointments(params = {}, options = {}) {
+  const normalized = normalizeAdminAppointmentParams(params);
+  return useQuery({
+    queryKey: adminAppointmentKeys.list(normalized),
+    queryFn: () => fetchAdminAppointments(normalized),
     placeholderData: (previous) => previous,
     enabled: options.enabled !== false,
     retry: noRetryOnClientError,

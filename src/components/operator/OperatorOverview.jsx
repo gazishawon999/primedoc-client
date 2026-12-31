@@ -34,6 +34,7 @@ import {
   YAxis,
 } from "recharts";
 import DoctorProfileForm from "./DoctorProfileForm";
+import DoctorDocumentsCard from "./DoctorDocumentsCard";
 import Reveal from "@/components/shared/Reveal";
 import { useOwnDoctorProfile } from "@/hooks/useOperatorProfile";
 import { useOperatorAnalytics } from "@/hooks/useOperatorAnalytics";
@@ -359,6 +360,8 @@ export default function OperatorOverview() {
               ) : null}
             </div>
           </Reveal>
+
+          <DoctorDocumentsCard verificationStatus={doctor?.verificationStatus} />
 
           <section aria-labelledby="operator-analytics-heading" className="mt-8">
             <div className="flex items-center gap-3">

@@ -362,6 +362,7 @@ export default function AdminUsersPage() {
             <Label htmlFor="admin-user-role">Role</Label>
             <Select
               value={roleFilter || "all"}
+              items={ROLE_FILTER_OPTIONS}
               onValueChange={(value) => applyFilter(setRoleFilter)(value === "all" ? "" : value)}
             >
               <SelectTrigger id="admin-user-role" className="mt-1.5 h-11 w-44">
@@ -380,6 +381,7 @@ export default function AdminUsersPage() {
             <Label htmlFor="admin-user-account-status">Account status</Label>
             <Select
               value={accountStatus}
+              items={ACCOUNT_STATUS_OPTIONS}
               onValueChange={applyFilter(setAccountStatus)}
             >
               <SelectTrigger id="admin-user-account-status" className="mt-1.5 h-11 w-44">
@@ -396,7 +398,7 @@ export default function AdminUsersPage() {
           </div>
           <div>
             <Label htmlFor="admin-user-sort">Sort</Label>
-            <Select value={sort} onValueChange={applyFilter(setSort)}>
+            <Select value={sort} items={SORT_OPTIONS} onValueChange={applyFilter(setSort)}>
               <SelectTrigger id="admin-user-sort" className="mt-1.5 h-11 w-44">
                 <SelectValue />
               </SelectTrigger>
@@ -648,7 +650,7 @@ export default function AdminUsersPage() {
 
               <div>
                 <Label htmlFor="admin-user-new-role">New role</Label>
-                <Select value={proposedRole} onValueChange={setProposedRole} disabled={updateRole.isPending}>
+                <Select value={proposedRole} items={ROLE_OPTIONS} onValueChange={setProposedRole} disabled={updateRole.isPending}>
                   <SelectTrigger id="admin-user-new-role" className="mt-1.5 h-11 w-full">
                     <SelectValue />
                   </SelectTrigger>
